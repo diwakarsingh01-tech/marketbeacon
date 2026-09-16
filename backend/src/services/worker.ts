@@ -11,21 +11,7 @@ import { fileURLToPath } from 'url';
 
 let localAlpha40Cache: any = null;
 
-const pathsToTry = [
-  path.resolve(process.cwd(), 'alpha_40_results.json'),
-  path.resolve(process.cwd(), 'backend', 'alpha_40_results.json'),
-  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../alpha_40_results.json'),
-  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../alpha_40_results.json'),
-  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../alpha_40_results.json')
-];
-
-let CACHE_FILE_PATH = pathsToTry[0];
-for (const p of pathsToTry) {
-  if (fs.existsSync(p)) {
-    CACHE_FILE_PATH = p;
-    break;
-  }
-}
+const CACHE_FILE_PATH = path.resolve(process.cwd(), 'alpha_40_results.json');
 
 try {
   if (fs.existsSync(CACHE_FILE_PATH)) {
@@ -40,16 +26,17 @@ try {
 }
 
 const STRATEGY_BASKET_MAP: Record<string, string[]> = {
-  'ENVELOPE_LONG': ['Elite Basket'], 
-  'ENVELOPE_SHORT': ['Elite Basket'], 
-  'BOLLINGER': ['Elite Basket'],
-  '52W_HIGH_LOW': ['Elite Basket'],
-  'SMA_BCD': ['Quality Basket', 'Elite Basket'],
-  'CUP_HANDLE_ABCD': ['Quality Basket', 'Elite Basket'],
-  'RHS_ABCD': ['Quality Basket', 'Elite Basket'],
-  'SR_STRATEGY': ['Elite Basket', 'Quality Basket', 'Growth Basket'],
+  'ENVELOPE_LONG': ['Elite Basket', 'Quality Basket'], 
+  'ENVELOPE_SHORT': ['Elite Basket', 'Quality Basket'], 
+  'BOLLINGER': ['Elite Basket', 'Quality Basket'],
+  '52W_HIGH_LOW': ['Elite Basket', 'Quality Basket'],
+  'SMA_BCD': ['Elite Basket', 'Quality Basket'],
+  'CUP_HANDLE_ABCD': ['Elite Basket', 'Quality Basket'],
+  'SR_STRATEGY': ['Elite Basket', 'Quality Basket', 'Growth Basket', 'Fallen Value Basket'],
   'SIXTY_SEVEN_FUNDA': ['Elite Basket', 'Quality Basket', 'Growth Basket', 'Fallen Value Basket'],
-  'TWENTY_RALLY_RETEST': ['Elite Basket', 'Quality Basket', 'Growth Basket']
+  'TWENTY_RALLY_RETEST': ['Elite Basket', 'Quality Basket', 'Growth Basket', 'Fallen Value Basket'],
+  'REVERSE_HEAD_SHOULDERS': ['Elite Basket', 'Quality Basket', 'Growth Basket', 'Fallen Value Basket'],
+  'SHORT_TERM_ABCD': ['Growth Basket', 'Elite Basket', 'Quality Basket']
 };
 
 export async function precalculateAlpha40(isBootWarmup = false) {
@@ -65,6 +52,7 @@ export async function precalculateAlpha40(isBootWarmup = false) {
     const processBasket = async (basketName: string, symbols: string[]) => {
       const active: any[] = [];
       const closed: any[] = [];
+      const tracked = { qualified: [] as string[], observation: [] as string[], rejected: [] as string[], anomalies: [] as string[] };
       
       for (const sym of symbols) {
         try {
@@ -72,53 +60,73 @@ export async function precalculateAlpha40(isBootWarmup = false) {
           await new Promise(r => setImmediate(r));
 
           const snap = snapshot[sym];
-          if (!snap || !snap.quotes?.length) continue;
+          if (!snap || !snap.quotes?.length) {
+            tracked.rejected.push(sym);
+            continue;
+          }
           
-          const audit = await validateBatch9(sym, snap, basketName);
-          if (!audit || !audit?.isPass) continue;
-
           const mcapCr = (snap.quote?.marketCap || 1) / 10000000;
           const capType = mcapCr > 100000 ? 'LARGE' : (mcapCr > 33000 ? 'MID' : 'SMALL');
           const last = snap.quotes[snap.quotes.length - 1];
 
+          let audit: any = null;
+
           // 1. Closed simulation (historical data)
-          let peak = 0;
-          let inDrawdown = false;
-          let simEntry = 0;
-          let simEntryDate = '';
-          
-          for (let i = 0; i < snap.quotes.length - 10; i++) {
-            const q = snap.quotes[i];
-            if (q.high > peak) peak = q.high;
-            if (!inDrawdown && q.close <= peak * 0.75) {
-              inDrawdown = true;
-              simEntry = q.close;
-              simEntryDate = new Date(q.date).toISOString();
+          const runAuditIfNeeded = async () => {
+            if (!audit) {
+              audit = await validateBatch9(sym, snap, basketName);
             }
-            if (inDrawdown && q.high >= simEntry * 1.30) {
-              const exitDate = new Date(q.date);
-              const days = Math.round((exitDate.getTime() - new Date(simEntryDate).getTime()) / (1000*3600*24));
-              if (days > 10 && days < 500) {
-                closed.push({
-                  symbol: sym,
-                  entryTime: simEntryDate,
-                  exitDate: exitDate.toISOString(),
-                  days,
-                  roi: ((q.high / simEntry) - 1) * 100,
-                  score: audit.score
-                });
+            return audit;
+          };
+
+          const checkAudit = await runAuditIfNeeded();
+          if (checkAudit && checkAudit.isPass) {
+            let peak = 0;
+            let inDrawdown = false;
+            let simEntry = 0;
+            let simEntryDate = '';
+            
+            for (let i = 0; i < snap.quotes.length - 10; i++) {
+              const q = snap.quotes[i];
+              if (q.high > peak) peak = q.high;
+              if (!inDrawdown && q.close <= peak * 0.75) {
+                inDrawdown = true;
+                simEntry = q.close;
+                simEntryDate = new Date(q.date).toISOString();
               }
-              inDrawdown = false;
-              peak = q.high;
+              if (inDrawdown && q.high >= simEntry * 1.30) {
+                const exitDate = new Date(q.date);
+                const days = Math.round((exitDate.getTime() - new Date(simEntryDate).getTime()) / (1000*3600*24));
+                if (days > 10 && days < 500) {
+                  closed.push({
+                    symbol: sym,
+                    entryTime: simEntryDate,
+                    exitDate: exitDate.toISOString(),
+                    days,
+                    roi: ((q.high / simEntry) - 1) * 100,
+                    score: checkAudit.score
+                  });
+                }
+                inDrawdown = false;
+                peak = q.high;
+              }
             }
           }
+
+          snap.symbol = sym;
+          snap.sym = sym;
 
           // 2. Active Signals Analysis (Multi-Strategy Selection)
           const validSignals: any[] = [];
           for (const stratId of Object.keys(STRATEGY_BASKET_MAP)) {
-            if (!STRATEGY_BASKET_MAP[stratId]?.includes(basketName)) continue;
+            // Technical Scan runs EVERY strategy on every snapshot stock —
+            // otherwise non-basket stocks would never generate signals (coverage bug fix).
+            if (!STRATEGY_BASKET_MAP[stratId]?.includes(basketName) && basketName !== 'Technical Scan') continue;
             
-            const sd: any = await runStrategyAnalysis(stratId, snap, mcapCr * 10000000, basketName);
+            // Technical Scan runs every strategy on every stock: bypass runStrategyAnalysis's
+            // per-basket authorization gate (otherwise 'Technical Scan' rejects everything).
+            const effBasket = basketName === 'Technical Scan' ? 'ALL' : basketName;
+            const sd: any = await runStrategyAnalysis(stratId, snap, mcapCr * 10000000, effBasket, audit);
             if (!sd || !sd?.isBuyZone) continue;
 
             const entry = sd?.entryPrice || last?.close;
@@ -212,13 +220,14 @@ export async function precalculateAlpha40(isBootWarmup = false) {
                        const message = `${sym} has triggered for ${stratName} (Tranche ${trancheName}). Objective: ${Math.round(target)}.`;
                        notifyAllUsers(title, message, 'audit');
                        // Send detailed signal to Telegram DM / Channel
-                        sendSignalNotification(sym, stratName, basketName, entry, target, trancheName).catch(() => {});
+                        sendSignalNotification(sym, stratName, basketName, entry, target, trancheName, audit.score, sd?.abcd).catch(() => {});
                     }
                 }
              }
            }
 
-          if (validSignals.length > 0) {
+          // Active setups must pass fundamental audit (isPass === true AND score >= 60)
+          if (validSignals.length > 0 && audit?.isPass === true && (audit?.score || 0) >= 60) {
             // Logic: Highest ROI strategy wins for this stock
             const bestSignal = validSignals.sort((a, b) => b.roi - a.roi)[0];
             active.push({
@@ -226,9 +235,22 @@ export async function precalculateAlpha40(isBootWarmup = false) {
                signalCount: validSignals.length // Track how many strategies triggered
             });
           }
+
+          // Track classification for digest
+          const auditPass = audit?.isPass === true;
+          const hasSignal = validSignals.length > 0;
+          if (auditPass && hasSignal) {
+            tracked.qualified.push(sym);
+          } else if (auditPass && !hasSignal) {
+            tracked.observation.push(sym);
+          } else if (!auditPass && hasSignal) {
+            tracked.anomalies.push(sym);
+          } else {
+            tracked.rejected.push(sym);
+          }
         } catch (e) { }
       }
-      return { active, closed };
+      return { active, closed, tracked };
     };
 
     const bc = await processBasket('Elite Basket', BASKETS['Elite Basket']);
@@ -244,7 +266,7 @@ export async function precalculateAlpha40(isBootWarmup = false) {
       ...(BASKETS['Fallen Value Basket'] || []),
       ...currentWealth
     ]);
-    const remainingSymbols = Object.keys(snapshot).filter(sym => !basketSymbols.has(sym));
+    const remainingSymbols = Object.keys(snapshot).filter(sym => !basketSymbols.has(sym) && !sym.startsWith('^') && (snapshot[sym]?.quotes?.length || 0) >= 30);
     console.log(`🔬 [WORKER] Technical Scan: Processing ${remainingSymbols.length} additional snapshot-cache stocks...`);
     const techScan = await processBasket('Technical Scan', remainingSymbols);
     console.log(`✅ [WORKER] Technical Scan complete: ${techScan.active.length} qualified, ${techScan.closed.length} closed simulations.`);
@@ -297,11 +319,28 @@ export async function precalculateAlpha40(isBootWarmup = false) {
     const finalSmall = selectWithRules(allActive.filter(s => s.capType === 'SMALL'), 8, sectorUsage);
     const finalActive = [...finalLarge, ...finalMid, ...finalSmall];
 
+    // Observability digest — why the final count may be short of 40
+    const digest: Record<string, any> = {};
+    const addDigest = (name: string, r: any) => {
+      digest[name] = {
+        qualified: r.tracked.qualified,
+        observation: r.tracked.observation,
+        rejectedCount: r.tracked.rejected.length,
+        anomaliesCount: r.tracked.anomalies.length
+      };
+    };
+    addDigest('Elite Basket', bc);
+    addDigest('Quality Basket', hb);
+    addDigest('Growth Basket', wb);
+    addDigest('Fallen Value Basket', fvb);
+    addDigest('Technical Scan', techScan);
+
     const results = {
       active: finalActive,
       closed: allClosed,
       capStats: { LARGE: finalLarge.length, MID: finalMid.length, SMALL: finalSmall.length },
       sectorStats: sectorUsage,
+      digest,
       updatedAt: new Date().toISOString()
     };
 
@@ -327,17 +366,29 @@ export async function precalculateAlpha40(isBootWarmup = false) {
 
     if (!isBootWarmup) {
       const byBasket: Record<string, any> = {};
-      const processBasketDigest = (name: string, active: any[], source: string) => {
-        const count = active.filter((a: any) => a.basketSource === source).length;
-        if (!byBasket[name]) byBasket[name] = { qualified: 0, observation: 0, rejected: 0, anomalies: 0 };
-        byBasket[name].qualified = count;
+      let totalQual = 0, totalObs = 0, totalRej = 0, totalAnom = 0;
+      const addBasketDigest = (name: string, result: { active: any[]; tracked: { qualified: string[]; observation: string[]; rejected: string[]; anomalies: string[] } }) => {
+        const t = result.tracked;
+        byBasket[name] = {
+          qualified: t.qualified.length,
+          observation: t.observation.length,
+          rejected: t.rejected.length,
+          anomalies: t.anomalies.length,
+          qualifiedStocks: t.qualified,
+          observationStocks: t.observation,
+          rejectedStocks: t.rejected,
+          anomaliesStocks: t.anomalies
+        };
+        totalQual += t.qualified.length;
+        totalObs += t.observation.length;
+        totalRej += t.rejected.length;
+        totalAnom += t.anomalies.length;
       };
-      processBasketDigest('Elite Basket', allActive, 'Elite Basket');
-      processBasketDigest('Quality Basket', allActive, 'Quality Basket');
-      processBasketDigest('Growth Basket', allActive, 'Growth Basket');
-      processBasketDigest('Fallen Value Basket', allActive, 'Fallen Value Basket');
-      const totalQual = allActive.length;
-      sendDailyStatusDigest(byBasket, totalQual, 0, 0, 0).catch(() => {});
+      addBasketDigest('Elite Basket', bc);
+      addBasketDigest('Quality Basket', hb);
+      addBasketDigest('Growth Basket', wb);
+      addBasketDigest('Fallen Value Basket', fvb);
+      sendDailyStatusDigest(byBasket, totalQual, totalObs, totalRej, totalAnom).catch(() => {});
     }
   } catch (e: any) {
     console.error('❌ [WORKER] Alpha-40 Pre-calculation Failed:', e.message);

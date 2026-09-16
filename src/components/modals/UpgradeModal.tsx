@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   X, 
   ShieldCheck, 
@@ -9,8 +9,7 @@ import {
   MessageSquare,
   Copy,
   Smartphone,
-  ExternalLink,
-  Sparkles
+  ExternalLink
 } from 'lucide-react';
 
 interface UpgradeModalProps {
@@ -18,9 +17,10 @@ interface UpgradeModalProps {
   onClose: () => void;
   requiredTier: 'pro' | 'alpha';
   userEmail?: string;
+  initialBillingCycle?: 'monthly' | 'yearly';
 }
 
-import { safeJsonParse, getApiUrl, getAuthHeaders } from '../../lib/api-utils';
+import { safeJsonParse, getApiUrl } from '../../lib/api-utils';
 import { waLink } from '../../lib/constants';
 import { Confetti } from '../ui/Confetti';
 import { toast } from 'sonner';
@@ -28,8 +28,8 @@ import { useAuth } from '../../context/AuthContext';
 
 const API_URL = getApiUrl();
 
-const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, requiredTier, userEmail }) => {
-  const { user } = useAuth();
+const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, requiredTier, userEmail, initialBillingCycle = 'yearly' }) => {
+  const { user, refreshAuth } = useAuth();
   const [step, setStep] = useState<'plan' | 'payment'>('plan');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('yearly');
   const userTier = user?.tier || 'free';
@@ -44,6 +44,17 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, requiredTi
   const [voucherCode, setVoucherCode] = useState('');
   const [redeeming, setRedeeming] = useState(false);
   const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedTier(userTier === 'pro' ? 'alpha' : requiredTier);
+    setBillingCycle(initialBillingCycle);
+    setStep('plan');
+    setPaymentError(null);
+    setIsSuccess(false);
+  }, [initialBillingCycle, isOpen, requiredTier, userTier]);
 
   const handleRedeemVoucher = async (codeToUse?: string) => {
     const code = codeToUse || voucherCode;
@@ -54,9 +65,9 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, requiredTi
       const response = await fetch(`${API_URL}/api/user/redeem-voucher`, {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          ...getAuthHeaders()
+          'Content-Type': 'application/json'
         },
+        credentials: 'include',
         body: JSON.stringify({ code: code.trim().toUpperCase() })
       });
       
@@ -129,9 +140,9 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, requiredTi
       const response = await fetch(`${API_URL}/api/user/upgrade-request`, {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          ...getAuthHeaders()
+          'Content-Type': 'application/json'
         },
+        credentials: 'include',
         body: JSON.stringify({
           requested_tier: selectedTier,
           billing_cycle: billingCycle,
@@ -171,6 +182,74 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, requiredTi
   
   const amountVal = currentPrice.replace('₹', '');
   const upiLink = `upi://pay?pa=${upiId}&pn=MarketBeacon&am=${amountVal}&cu=INR&tn=MB_${selectedTier.toUpperCase()}_${billingCycle.toUpperCase()}`;
+
+  const loadRazorpay = async () => {
+    if (window.Razorpay) return true;
+    return new Promise<boolean>((resolve) => {
+      const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(true), { once: true });
+        existing.addEventListener('error', () => resolve(false), { once: true });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.head.appendChild(script);
+    });
+  };
+
+  const handleRazorpayCheckout = async () => {
+    setCheckoutLoading(true);
+    setPaymentError(null);
+    try {
+      const loaded = await loadRazorpay();
+      if (!loaded || !window.Razorpay) throw new Error('Secure checkout could not load. Check your connection and try again.');
+      const orderRes = await fetch(`${API_URL}/api/payments/razorpay/order`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ requested_tier: selectedTier, billing_cycle: billingCycle }),
+      });
+      const order = await safeJsonParse(orderRes);
+      if (!orderRes.ok || order.error) throw new Error(order.error || 'Could not create payment order.');
+      const checkout = new window.Razorpay({
+        key: order.key_id,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'MarketBeacon Pro',
+        description: `${selectedTier.toUpperCase()} · ${billingCycle}`,
+        order_id: order.order_id,
+        prefill: { name: order.customer?.name || user?.name || '', email: order.customer?.email || userEmail || '' },
+        theme: { color: '#00d09c' },
+        retry: { enabled: true, max_count: 2 },
+        modal: { ondismiss: () => setCheckoutLoading(false), confirm_close: true },
+        handler: async (payment: any) => {
+          try {
+            const verifyRes = await fetch(`${API_URL}/api/payments/razorpay/verify`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(payment),
+            });
+            const verified = await safeJsonParse(verifyRes);
+            if (!verifyRes.ok || verified.error) throw new Error(verified.error || 'Payment verification failed.');
+            await refreshAuth();
+            setIsSuccess(true);
+          } catch (error: any) {
+            setPaymentError(error.message || 'Payment verification failed. Contact support with your payment ID.');
+          } finally {
+            setCheckoutLoading(false);
+          }
+        },
+      });
+      checkout.on('payment.failed', (response: any) => {
+        setPaymentError(response?.error?.description || 'Payment failed. No access change was made.');
+        setCheckoutLoading(false);
+      });
+      checkout.open();
+    } catch (error: any) {
+      setPaymentError(error.message || 'Could not start secure checkout.');
+      setCheckoutLoading(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-300 overscroll-contain" tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
@@ -353,12 +432,17 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, requiredTi
                     )}
                   </div>
 
+                {paymentError && <div className="rounded-xl border border-rose-500/20 bg-rose-500/10 p-3 text-xs font-bold text-rose-400">{paymentError}</div>}
                 <button 
-                  onClick={() => setStep('payment')}
+                  onClick={handleRazorpayCheckout}
+                  disabled={checkoutLoading}
                  className="w-full py-4 md:py-5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-2xl md:rounded-3xl text-xs font-bold uppercase tracking-[0.2em] flex items-center justify-center space-x-3 hover:scale-[1.02] active:scale-95 transition-all shadow-lg shadow-blue-500/20"
                >
-                 <span>Secure Checkout</span>
+                 <span>{checkoutLoading ? 'Opening secure checkout…' : `Pay ${currentPrice} securely`}</span>
                  <ChevronRight className="h-4 w-4" />
+               </button>
+               <button type="button" onClick={() => setStep('payment')} className="w-full text-center text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+                 Razorpay unavailable? Use manual UPI verification
                </button>
             </div>
           ) : (
@@ -417,7 +501,7 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, requiredTi
                        <label className="text-xs md:text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider block">Transaction UTR (12 Digits)</label>
                        {transactionId && (
                           <span className={`text-caption ${/^\d{12}$/.test(transactionId) ? 'text-emerald-500' : 'text-rose-500'}`}>
-                           {/^\d{12}$/.test(transactionId) ? '✓ Valid UTR' : `${transactionId.length} / 12 Digits`}
+                           {/^\d{12}$/.test(transactionId) ? '✓ UTR format valid' : `${transactionId.length} / 12 Digits`}
                          </span>
                        )}
                      </div>
@@ -439,7 +523,7 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, requiredTi
                         />
                      </div>
                      <p className="text-xs font-medium text-[var(--text-muted)] pl-1 leading-relaxed uppercase">
-                       Find the 12-digit UTR/Ref number in your Google Pay, PhonePe, or Paytm receipt.
+                       Find the 12-digit UTR/Ref number in your payment receipt. Access starts after an administrator verifies the payment.
                      </p>
                   </div>
 
@@ -463,27 +547,8 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, requiredTi
                   </div>
                </form>
 
-               {/* Social Proof Live Log */}
-                <div className="bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-2xl p-4 space-y-2.5">
-                   <div className="flex items-center gap-1.5 text-blue-400">
-                      <Sparkles className="h-3.5 w-3.5 animate-pulse" />
-                      <span className="text-caption">Live System Log</span>
-                   </div>
-                  <div className="space-y-1.5">
-                     {[
-                        { name: "hitesh***", plan: `Alpha ${billingCycle === 'yearly' ? 'Yearly' : 'Monthly'}`, time: "4m ago" },
-                        { name: "vikas***", plan: `Pro ${billingCycle === 'yearly' ? 'Yearly' : 'Monthly'}`, time: "12m ago" },
-                        { name: "amit***", plan: `Alpha ${billingCycle === 'yearly' ? 'Yearly' : 'Monthly'}`, time: "24m ago" }
-                     ].map((act, idx) => (
-                         <div key={idx} className="flex items-center justify-between text-xs font-bold text-[var(--text-muted)] uppercase tracking-tight">
-                           <div className="flex items-center gap-1.5">
-                              <span className="h-1 w-1 rounded-full bg-emerald-500" />
-                              <span>User {act.name} activated {act.plan}</span>
-                           </div>
-                            <span className="text-[var(--text-muted)] font-normal">{act.time}</span>
-                        </div>
-                     ))}
-                  </div>
+               <div className="rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-primary)] p-4 text-xs leading-5 text-[var(--text-muted)]">
+                 Manual UPI requests remain pending until the payment reference is checked. Razorpay payments activate automatically only after server verification.
                </div>
             </div>
           )}

@@ -3,20 +3,14 @@
  * Bulletproof API URL resolution for Local and Production environments.
  */
 
-/**
- * Get auth headers with Bearer token from localStorage
- */
-export function getAuthHeaders(): Record<string, string> {
-  const token = localStorage.getItem('mb_token');
-  return token ? { 'Authorization': `Bearer ${token}` } : {};
-}
-
 export async function safeJsonParse(response: Response) {
   const text = await response.text();
   try {
     const json = JSON.parse(text);
-    if (json.error) {
-       console.error(`🚨 [API Error Response] from ${response.url}:`, json.error);
+    // A 401 from /api/auth/me is the expected signed-out state on public pages.
+    // Only server failures belong in the error console.
+    if (json.error && response.status >= 500) {
+       console.error(`[API server error] ${response.url}:`, json.error);
     }
     return json;
   } catch (e) {
@@ -29,8 +23,8 @@ export async function safeJsonParse(response: Response) {
 
     return { 
       error: isHtml 
-        ? "Protocol Mismatch: Frontend hit an HTML server instead of the API. Please verify connectivity." 
-        : "Institutional Data Corrupted: Backend returned invalid format.",
+        ? "The service is temporarily unavailable. Please try again."
+        : "We could not load this information. Please try again.",
       isHtmlResponse: isHtml,
       status: response.status,
       url: response.url
@@ -43,6 +37,9 @@ export const getApiUrl = () => {
     const h = window.location.hostname;
     const p = window.location.protocol;
 
+    // Production traffic must never follow a browser-stored API override.
+    if (h === 'marketbeaconpro.com' || h === 'www.marketbeaconpro.com' || h === 'marketbeacon.vercel.app') return window.location.origin;
+
     // 1. Manual Overrides
     const override = localStorage.getItem('mb_api_override');
     if (override && override.length > 5) {
@@ -53,14 +50,10 @@ export const getApiUrl = () => {
        }
     }
 
-    // 2. Production Lockdown (Highest Priority)
-    const isProduction = h.includes('marketbeaconpro.com') || h.includes('marketbeacon.vercel.app');
-    if (isProduction) return "https://marketbeaconpro.com";
-
-    // 3. Explicit Environment Variable (Local/Manual Override)
+    // 2. Explicit Environment Variable (Local/Manual Override)
     if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
 
-    // 4. Local Network Fallback
+    // 3. Local Network Fallback
     const isLocal = h === 'localhost' || h === '127.0.0.1' || h.startsWith('192.') || h.startsWith('10.') || h.startsWith('172.') || h.endsWith('.local');
     if (isLocal) return `${p}//${h}:3001`;
 

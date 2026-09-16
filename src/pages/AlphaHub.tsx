@@ -6,6 +6,7 @@ import {
   ShieldCheck,
   Activity,
   Lock,
+  Zap,
   CheckCircle2,
   Sparkles,
   ChevronDown,
@@ -13,19 +14,96 @@ import {
   Info,
   TrendingUp,
   BarChart3,
-  ArrowUpRight
+  ArrowUpRight,
+  Heart,
+  HeartOff
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { safeJsonParse, getApiUrl, getAuthHeaders } from '../lib/api-utils';
+import { safeJsonParse, getApiUrl } from '../lib/api-utils';
+import { authFetch } from '../lib/authFetch';
 import type { AlphaHubStock, AlphaHubData, BacktestData, BasketConfig } from '../types';
 import UpgradeModal from '../components/modals/UpgradeModal';
+import { BuyTriggerButton } from '../components/modals/BuyStockModal';
 import { Confetti } from '../components/ui/Confetti';
 import { useAuth } from '../context/AuthContext';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import SEO from '../components/SEO';
 
 const API_URL = getApiUrl();
+
+// Watchlist button component
+const WatchlistButton: React.FC<{ symbol: string }> = ({ symbol }) => {
+  const { user } = useAuth();
+  const [isInWatchlist, setIsInWatchlist] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
+
+  const checkWatchlist = async () => {
+    if (!user) return;
+    try {
+      const res = await authFetch('/api/watchlist');
+      if (res.ok) {
+        const watchlist = await res.json();
+        setIsInWatchlist(watchlist.some((item: any) => item.symbol === symbol));
+      }
+    } catch (e) {
+      console.error('Failed to check watchlist:', e);
+    }
+  };
+
+  React.useEffect(() => {
+    checkWatchlist();
+  }, [symbol, user]);
+
+  const handleClick = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    if (!user) {
+      window.location.href = '/login';
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (isInWatchlist) {
+        const res = await authFetch(`/api/watchlist/${symbol}`, { method: 'DELETE' });
+        if (res.ok) setIsInWatchlist(false);
+      } else {
+        const res = await authFetch('/api/watchlist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symbol })
+        });
+        if (res.ok) setIsInWatchlist(true);
+      }
+    } catch (e) {
+      console.error('Watchlist error:', e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <button
+      onClick={handleClick}
+      disabled={loading || !user}
+      className={`p-1.5 rounded-lg transition-all ${
+        isInWatchlist 
+          ? 'bg-rose-500/10 text-rose-400 hover:bg-rose-500/20' 
+          : 'bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] hover:bg-[var(--bg-primary)] hover:text-red-400'} 
+        border border-[var(--border-primary)] inline-flex items-center justify-center min-w-[36px] min-h-[36px]
+      `}
+      title={isInWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}
+    >
+      {isInWatchlist ? (
+        <Heart className="h-4 w-4 fill-current" />
+      ) : (
+        <HeartOff className="h-4 w-4" />
+      )}
+    </button>
+  );
+};
 
 // --- Reusable helpers ---
 
@@ -114,58 +192,80 @@ const CustomTooltip = ({ active, payload, label }: { active?: boolean; payload?:
 const buildBaskets = (stocks: AlphaHubStock[], totalCapital: number): BasketConfig[] => {
   if (!stocks?.length) return [];
 
-  const large = stocks.filter(s => s.capType === 'LARGE');
-  const mid = stocks.filter(s => s.capType === 'MID');
-  const small = stocks.filter(s => s.capType === 'SMALL');
+  const elite = stocks.filter(s => s.basketSource === 'Elite Basket' || (s.capType === 'LARGE' && !s.basketSource));
+  const quality = stocks.filter(s => s.basketSource === 'Quality Basket' || (s.capType === 'MID' && !s.basketSource));
+  const growth = stocks.filter(s => s.basketSource === 'Growth Basket' || (s.capType === 'SMALL' && !s.basketSource));
+  const fallen = stocks.filter(s => s.basketSource === 'Fallen Value Basket');
 
   const totalStocks = stocks.length || 1;
 
-  return [
+  const list: BasketConfig[] = [
     {
-      id: 'stability',
-      name: 'Stability Shield',
-      tag: 'Conservative',
+      id: 'elite',
+      name: 'Elite Basket',
+      tag: 'Blue Chip',
       objective: 'Focus on quality large-cap companies for stable, consistent growth.',
       risk: 'Low',
       riskColor: 'emerald',
-      stocks: large,
-      count: large.length,
+      stocks: elite,
+      count: elite.length,
       minAmount: 100000,
-      suggestedPct: Math.round((large.length / totalStocks) * 100),
+      suggestedPct: Math.round((elite.length / totalStocks) * 100),
+    },
+    {
+      id: 'quality',
+      name: 'Quality Basket',
+      tag: 'High ROE/ROCE',
+      objective: 'Captures quality companies with strong earnings and price momentum.',
+      risk: 'Moderate',
+      riskColor: 'amber',
+      stocks: quality,
+      count: quality.length,
+      minAmount: 75000,
+      suggestedPct: Math.round((quality.length / totalStocks) * 100),
     },
     {
       id: 'growth',
-      name: 'Growth Engine',
-      tag: 'Moderate',
-      objective: 'Captures mid-cap companies with strong earnings and price momentum.',
+      name: 'Allied Growth Basket',
+      tag: 'High Growth',
+      objective: 'High-conviction growth plays screened from Nifty 500 universe.',
       risk: 'Moderate',
-      riskColor: 'amber',
-      stocks: mid,
-      count: mid.length,
-      minAmount: 75000,
-      suggestedPct: Math.round((mid.length / totalStocks) * 100),
-    },
-    {
-      id: 'alpha',
-      name: 'Alpha Accelerator',
-      tag: 'Aggressive',
-      objective: 'High-conviction reversal plays identified by the Alpha-40 signal engine.',
-      risk: 'High',
       riskColor: 'blue',
-      stocks: small,
-      count: small.length,
+      stocks: growth,
+      count: growth.length,
       minAmount: 50000,
-      suggestedPct: Math.round((small.length / totalStocks) * 100),
+      suggestedPct: Math.round((growth.length / totalStocks) * 100),
     }
-  ].filter(b => b.count > 0 && totalCapital >= b.minAmount);
+  ];
+
+  if (fallen.length > 0) {
+    list.push({
+      id: 'fallen',
+      name: 'Fallen Value Basket',
+      tag: 'Deep Recovery',
+      objective: 'Contrarian value recovery setups meeting 67% reset rules.',
+      risk: 'High',
+      riskColor: 'amber',
+      stocks: fallen,
+      count: fallen.length,
+      minAmount: 50000,
+      suggestedPct: Math.round((fallen.length / totalStocks) * 100),
+    });
+  }
+
+  return list.filter(b => b.count > 0 && totalCapital >= b.minAmount);
 };
 
 // --- Main Page ---
 
 const AlphaHubPage: React.FC = () => {
   const { user } = useAuth();
-  const [data, setData] = useState<AlphaHubData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCache = (() => {
+    const saved = sessionStorage.getItem('alphahub_data');
+    return saved ? JSON.parse(saved) : null;
+  })();
+  const [data, setData] = useState<AlphaHubData | null>(initialCache);
+  const [loading, setLoading] = useState(!initialCache);
   const [error, setError] = useState<string | null>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
@@ -174,20 +274,42 @@ const AlphaHubPage: React.FC = () => {
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [showBookProfitInfo, setShowBookProfitInfo] = useState(false);
-  const [filterBasket, setFilterBasket] = useState<string>('all');
+  const [filterBasket, setFilterBasket] = useState<string>(() => {
+    return sessionStorage.getItem('alphahub_filter') || 'all';
+  });
   const [expandedStock, setExpandedStock] = useState<string | null>(null);
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
-  const [backtestComparison, setBacktestComparison] = useState<BacktestData | null>(null);
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(() => {
+    const saved = sessionStorage.getItem('alphahub_step');
+    return (saved ? parseInt(saved) : 1) as 1 | 2 | 3;
+  });
+  const [backtestComparison, setBacktestComparison] = useState<BacktestData | null>(() => {
+    const saved = sessionStorage.getItem('alphahub_backtest');
+    return saved ? JSON.parse(saved) : null;
+  });
 
-  // Investment calculator state
-  const [lumpSumAmount, setLumpSumAmount] = useState(500000);
+  // Investment calculator state — persisted across navigations
+  const [lumpSumAmount, setLumpSumAmount] = useState(() => {
+    const saved = sessionStorage.getItem('alphahub_amount');
+    return saved ? parseInt(saved) : 500000;
+  });
   const [perfYears, setPerfYears] = useState(5);
+
+  // Persist state to sessionStorage whenever values change
+  useEffect(() => { sessionStorage.setItem('alphahub_step', String(currentStep)); }, [currentStep]);
+  useEffect(() => { sessionStorage.setItem('alphahub_amount', String(lumpSumAmount)); }, [lumpSumAmount]);
+  useEffect(() => { sessionStorage.setItem('alphahub_filter', filterBasket); }, [filterBasket]);
+  useEffect(() => { if (data) sessionStorage.setItem('alphahub_data', JSON.stringify(data)); }, [data]);
+  useEffect(() => { if (backtestComparison) sessionStorage.setItem('alphahub_backtest', JSON.stringify(backtestComparison)); }, [backtestComparison]);
 
   const totalCapital = lumpSumAmount;
 
-  // Filter stocks: only include grades A/B/C/D — exclude NONE-grade stocks
+  // Filter stocks: only include grades A/B/C/D AND Audit Score >= 60 — exclude low score stocks
   const validGrades = ['A', 'B', 'C', 'D'];
-  const qualifiedStocks = (data?.stocks || []).filter(s => s.tranche && validGrades.includes(s.tranche.toUpperCase()));
+  const qualifiedStocks = (data?.stocks || []).filter(s => 
+    s.tranche && 
+    validGrades.includes(s.tranche.toUpperCase()) && 
+    (s.score || 0) >= 60
+  );
 
   // Build baskets from qualified stocks only
   const baskets = buildBaskets(qualifiedStocks, totalCapital);
@@ -198,51 +320,71 @@ const AlphaHubPage: React.FC = () => {
     return acc + sq * (s.currentPrice || s.entryPrice || 1);
   }, 1);
 
-  // Historical chart data (use real CAGR from backtest when available)
-  const niftyCagrDecimal = backtestComparison?.nifty50?.cagr ? backtestComparison.nifty50.cagr / 100 : 0.182;
-  const alphaCagr = backtestComparison?.strategy?.cagr ? backtestComparison.strategy.cagr / 100 : niftyCagrDecimal + 0.08;
-  const niftyCagr = niftyCagrDecimal;
-  const chartData = generateDynamicChartData(totalCapital, perfYears, alphaCagr, niftyCagr);
-  const alphaCagrPct = (alphaCagr * 100).toFixed(1);
+  // Historical chart data (use real CAGR from backtest when available, safely sanitized)
+  const hasBacktest = Boolean(
+    backtestComparison?.strategy?.cagr &&
+    backtestComparison.strategy.cagr > 0 &&
+    backtestComparison.strategy.cagr < 50 &&
+    backtestComparison?.nifty50?.cagr &&
+    backtestComparison.nifty50.cagr > 0 &&
+    backtestComparison.nifty50.cagr < 50
+  );
+  const alphaCagr = hasBacktest ? Number(backtestComparison?.strategy?.cagr) / 100 : 0;
+  const niftyCagr = hasBacktest ? Number(backtestComparison?.nifty50?.cagr) / 100 : 0;
+  const chartData = hasBacktest ? generateDynamicChartData(totalCapital, perfYears, alphaCagr, niftyCagr) : [];
+  const alphaCagrPct = hasBacktest ? (alphaCagr * 100).toFixed(1) : '—';
   const totalTrades = backtestComparison?.strategy?.totalTrades || 0;
   const winRate = backtestComparison?.strategy?.winRate || 0;
   const avgRoi = backtestComparison?.strategy?.avgRoi || 0;
   const avgDays = backtestComparison?.strategy?.avgDays || 0;
-  const backtestYears = backtestComparison?.nifty50?.years || 20;
+  const backtestYears = hasBacktest ? Number(backtestComparison?.nifty50?.years || 0) : 0;
+  const largeCount = qualifiedStocks.filter(s => s.capType === 'LARGE').length;
+  const midCount = qualifiedStocks.filter(s => s.capType === 'MID').length;
+  const smallCount = qualifiedStocks.filter(s => s.capType === 'SMALL').length;
 
-  const fetchAlphaHub = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`${API_URL}/api/backtest/alpha-40`, {
-        headers: { ...getAuthHeaders() }
-      });
-      const d = await safeJsonParse(res);
-      if (res.ok && !d.error) {
-        setData(d);
-      } else {
-        if (res.status === 403 && d.requiredTier) {
-          setError('ALPHA_REQUIRED');
-          setShowUpgradeModal(true);
-          return;
-        }
-        if (res.status === 401 || res.status === 403 || d.error === 'Invalid token.' || d.error === 'Access denied.') {
-          window.location.href = '/login';
-          return;
-        }
-        setError(d.error || 'Failed to sync Alpha Terminal');
-      }
-    } catch (e) {
-      setError('Terminal connection failed. Please ensure backend is reachable.');
-    } finally {
-      setLoading(false);
-    }
-  };
+   const fetchAlphaHub = async (retryCount = 0) => {
+     setLoading(true);
+     setError(null);
+     try {
+       const res = await authFetch('/api/backtest/alpha-40');
+       const d = await safeJsonParse(res);
+       if (res.ok && !d.error) {
+         setData(d);
+       } else {
+         if (res.status === 403 && d.requiredTier) {
+           setError('ALPHA_REQUIRED');
+           setShowUpgradeModal(true);
+           return;
+         }
+         if (res.status === 401 || res.status === 403 || d.error === 'Invalid token.' || d.error === 'Access denied.') {
+           window.location.href = '/login';
+           return;
+         }
+         if ((res.status === 503 || res.status === 502 || res.status === 504) && retryCount < 8) {
+           const delay = Math.min(3000 * Math.pow(1.5, retryCount), 15000);
+           await new Promise(r => setTimeout(r, delay));
+           fetchAlphaHub(retryCount + 1);
+           return;
+         }
+         setError(d.error || 'Failed to sync Alpha Terminal');
+       }
+     } catch (e) {
+       if (retryCount < 3) {
+         const delay = Math.min(3000 * Math.pow(1.5, retryCount), 10000);
+         await new Promise(r => setTimeout(r, delay));
+         fetchAlphaHub(retryCount + 1);
+         return;
+       }
+       setError('Terminal connection failed. Please ensure backend is reachable.');
+     } finally {
+       setLoading(false);
+     }
+   };
 
   const fetchBacktestComparison = async () => {
     try {
       const res = await fetch(`${API_URL}/api/backtest/nifty-comparison`, {
-        headers: { ...getAuthHeaders() }
+        credentials: 'include'
       });
       const d = await safeJsonParse(res);
       if (res.ok && !d.error) setBacktestComparison(d);
@@ -262,9 +404,9 @@ const AlphaHubPage: React.FC = () => {
       const res = await fetch(`${API_URL}/api/user/redeem-voucher`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          ...getAuthHeaders()
+          'Content-Type': 'application/json'
         },
+        credentials: 'include',
         body: JSON.stringify({ code: voucherCode.trim().toUpperCase() })
       });
       const d = await safeJsonParse(res);
@@ -283,17 +425,56 @@ const AlphaHubPage: React.FC = () => {
 
   const handleExportAlpha = () => {
     if (!qualifiedStocks?.length) return;
-    const headers = ['Symbol', 'Sector', 'Cap', 'Basket', 'Strategy', 'Audit Score', 'Base Price', 'ROI%', 'Qty', 'Invest Amt'];
-    const rows = qualifiedStocks.map((s: AlphaHubStock) => [
-      s.symbol, s.sector, s.capType, s.basketSource, s.strategy, s.score,
-      s.entryPrice, Number(s.roi)?.toFixed(2),
-      1, s.entryPrice
-    ]);
+    const headers = [
+      'Symbol',
+      'Stock Name',
+      'Sector',
+      'Cap Type',
+      'Basket',
+      'Strategy',
+      'Audit Score',
+      'Grade / Tranche',
+      'Smart Money %',
+      'Base Entry Price (INR)',
+      'Target Price (INR)',
+      'Target ROI (%)',
+      'Current Price (INR)',
+      'Suggested Qty',
+      'Investment Amount (INR)',
+      'Portfolio Weight (%)'
+    ];
+    const rows = qualifiedStocks.map((s: AlphaHubStock) => {
+      const qty = calculateQuantity(s, totalCapital);
+      const price = s.currentPrice || s.entryPrice || 1;
+      const investAmt = Math.round(qty * price);
+      const weightPct = totalPortfolioAmount > 0 ? ((investAmt / totalPortfolioAmount) * 100).toFixed(2) : '0.00';
+      const roiPct = s.target && s.entryPrice ? (((s.target - s.entryPrice) / s.entryPrice) * 100).toFixed(2) : (s.roi ? Number(s.roi).toFixed(2) : '0.00');
+
+      return [
+        `"${s.symbol}"`,
+        `"${s.stockName || s.symbol}"`,
+        `"${s.sector || 'General'}"`,
+        `"${s.capType}"`,
+        `"${s.basketSource || s.capType}"`,
+        `"${s.strategy || 'Multi-Strategy Setup'}"`,
+        s.score || 0,
+        `"${s.tranche || 'A'}"`,
+        `"${s.smartMoney || 0}%"`,
+        s.entryPrice || 0,
+        s.target || 0,
+        `"${roiPct}%"`,
+        s.currentPrice || 0,
+        qty,
+        investAmt,
+        `"${weightPct}%"`
+      ];
+    });
     const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.body.appendChild(document.createElement('a'));
+    const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `MarketBeacon_AlphaTerminal_Report.csv`;
+    link.download = `MarketBeacon_AlphaHub_FullReport_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
@@ -312,6 +493,68 @@ const AlphaHubPage: React.FC = () => {
       const el = document.getElementById('backtest-performance');
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 100);
+  };
+
+  const [creatingPortfolio, setCreatingPortfolio] = useState(false);
+
+  const handleCreatePortfolio = async () => {
+    if (!qualifiedStocks?.length || !user) return;
+    
+    setCreatingPortfolio(true);
+    try {
+      // Build the portfolio stock data
+      const portfolioStocks = qualifiedStocks.map((s: AlphaHubStock) => {
+        const qty = calculateQuantity(s, totalCapital);
+        const investAmt = Math.round(qty * (s.entryPrice || s.currentPrice || 1));
+        const weightPct = totalPortfolioAmount > 0 ? ((investAmt / totalPortfolioAmount) * 100).toFixed(1) : '0';
+        return {
+          symbol: s.symbol,
+          name: s.stockName || s.symbol,
+          sector: s.sector,
+          capType: s.capType,
+          basketSource: s.basketSource,
+          strategy: s.strategy,
+          tranche: s.tranche,
+          score: s.score,
+          smartMoney: s.smartMoney,
+          currentPrice: s.currentPrice,
+          entryPrice: s.entryPrice,
+          target: s.target,
+          roi: s.roi,
+          qty,
+          investAmt,
+          weightPct
+        };
+      });
+
+      const stocksJson = JSON.stringify(portfolioStocks);
+      const portfolioName = `Alpha Portfolio ${new Date().toLocaleDateString('en-IN')}`;
+
+      const res = await authFetch('/api/portfolios', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: portfolioName,
+          total_capital: totalCapital,
+          stocks_json: stocksJson
+        })
+      });
+
+      if (res.ok) {
+        setShowConfetti(true);
+        setTimeout(() => {
+          setShowConfetti(false);
+          // Could redirect to a portfolio page or show success message
+        }, 3000);
+      } else {
+        const err = await res.json();
+        alert('Failed to create portfolio: ' + (err.error || 'Unknown error'));
+      }
+    } catch (e) {
+      alert('Network error creating portfolio');
+    } finally {
+      setCreatingPortfolio(false);
+    }
   };
 
   // Loading state
@@ -337,7 +580,7 @@ const AlphaHubPage: React.FC = () => {
           <h2 className="text-red-600 font-bold uppercase tracking-wider text-xs mb-2 italic">Something went wrong</h2>
           <p className="text-red-500 text-xs font-bold leading-relaxed">{error}</p>
         </div>
-        <button onClick={fetchAlphaHub} className="px-12 py-3 bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-xl font-bold uppercase tracking-wider text-xs active:scale-95 transition-all shadow-xl">
+        <button onClick={() => fetchAlphaHub()} className="px-12 py-3 bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-xl font-bold uppercase tracking-wider text-xs active:scale-95 transition-all shadow-xl">
           Try again
         </button>
       </div>
@@ -356,7 +599,7 @@ const AlphaHubPage: React.FC = () => {
             <Lock className="h-10 w-10 text-blue-600 relative z-10" />
           </div>
           <div className="space-y-3 max-w-xl">
-            <h2 className="text-4xl font-black tracking-tighter uppercase italic leading-none">Unlock Ready-to-Invest Portfolios</h2>
+            <h2 className="text-4xl font-black tracking-tighter leading-none">Unlock rules-based portfolio research</h2>
             <p className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider leading-relaxed">
               The Alpha Desk is a premium feature with pre-built strategy baskets and model portfolios.
             </p>
@@ -423,16 +666,16 @@ const AlphaHubPage: React.FC = () => {
       <SEO title="Alpha Desk — Rules-Based Strategy Portfolios" description="Enter your investment amount and get a rules-based stock allocation with full entry/exit details. Backtested performance up to 20 years." />
       {showConfetti && <Confetti />}
 
-      {/* HEADER BAR */}
-      <header className="bg-[var(--bg-secondary)] border-b border-[var(--border-primary)] px-4 md:px-6 py-4 sticky top-0 z-50">
+      {/* PAGE HEADER */}
+      <header className="bg-[var(--bg-secondary)] border-b border-[var(--border-primary)] px-4 md:px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-[var(--bg-primary)] rounded-xl flex items-center justify-center shadow-sm border border-[var(--border-primary)]">
               <Shield className="h-5 w-5 text-emerald-400" />
             </div>
             <div>
-              <h1 className="text-sm font-bold uppercase tracking-tight italic leading-none text-[var(--text-primary)]">Alpha Desk</h1>
-              <p className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-[0.25em] mt-0.5">Rules-based allocation engine</p>
+              <h1 className="text-base font-black tracking-tight leading-none text-[var(--text-primary)]">Alpha Portfolio Lab</h1>
+              <p className="text-xs font-semibold text-[var(--text-tertiary)] mt-1">Build and inspect a rules-based allocation</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -450,84 +693,69 @@ const AlphaHubPage: React.FC = () => {
       {/* MAIN CONTENT AREA */}
       <main className="flex-1 p-4 md:p-6 max-w-7xl mx-auto w-full pb-32 space-y-6">
 
-        {/* STICKY STEP INDICATOR BAR */}
-        <div className="sticky top-[73px] z-40 bg-[var(--bg-primary)]/95 backdrop-blur-md border border-[var(--border-primary)] py-3.5 px-6 shadow-2xl w-full rounded-2xl flex items-center justify-center gap-0 max-w-xl mx-auto">
-          {[
-            { step: 1, label: 'Amount' },
-            { step: 2, label: 'Stocks' },
-            { step: 3, label: 'Performance' }
-          ].map((s, i) => (
-            <React.Fragment key={s.step}>
-              <div className="flex flex-col items-center gap-1.5">
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold transition-all duration-500 ${
-                  currentStep >= s.step
-                    ? 'bg-blue-600 text-[var(--text-primary)] shadow-md'
-                    : 'bg-[var(--bg-tertiary)] text-[var(--text-muted)]'
-                }`}>
-                  {currentStep > s.step ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                  ) : (
-                    s.step
-                  )}
-                </div>
-                <span className={`text-caption ${
-                  currentStep >= s.step ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
-                }`}>
-                  {s.label}
-                </span>
+        <section className="alpha-command overflow-hidden rounded-[2rem] bg-slate-950 text-white border border-slate-800 p-6 md:p-8 relative">
+          <div className="alpha-command-grid absolute inset-0 pointer-events-none" />
+          <div className="relative grid lg:grid-cols-[1fr_.8fr] gap-8 items-center">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1.5 text-xs font-bold text-emerald-300"><Sparkles className="h-3.5 w-3.5"/> Live allocation workspace</div>
+              <h2 className="mt-5 text-3xl md:text-5xl font-black tracking-tight leading-tight">Turn qualifying research into a portfolio plan.</h2>
+              <p className="mt-3 max-w-2xl text-sm md:text-base leading-relaxed text-slate-300">Set an amount, inspect every included stock and its weight, then review the historical model evidence before saving anything.</p>
+              <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <AlphaMetric label="Qualified now" value={String(qualifiedStocks.length)} tone="emerald" />
+                <AlphaMetric label="Large cap" value={String(largeCount)} tone="blue" />
+                <AlphaMetric label="Mid cap" value={String(midCount)} tone="violet" />
+                <AlphaMetric label="Small cap" value={String(smallCount)} tone="amber" />
               </div>
-              {i < 2 && (
-                <div className={`flex-1 h-px mx-2 md:mx-4 transition-all duration-500 ${
-                  currentStep > s.step ? 'bg-emerald-400' : 'bg-[var(--bg-tertiary)]'
-                }`} />
-              )}
-            </React.Fragment>
-          ))}
-        </div>
+            </div>
+            <div className="alpha-orbit-wrap" aria-label={`${qualifiedStocks.length} currently qualified stocks`}>
+              <div className="alpha-orbit alpha-orbit-one"/><div className="alpha-orbit alpha-orbit-two"/>
+              <div className="alpha-orbit-core"><span>{qualifiedStocks.length}</span><small>QUALIFIED</small></div>
+              <div className="alpha-orbit-chip alpha-chip-one">LARGE · {largeCount}</div>
+              <div className="alpha-orbit-chip alpha-chip-two">MID · {midCount}</div>
+              <div className="alpha-orbit-chip alpha-chip-three">SMALL · {smallCount}</div>
+            </div>
+          </div>
+          <div className="relative mt-7 flex flex-wrap gap-x-6 gap-y-2 border-t border-slate-800 pt-4 text-xs text-slate-400"><span>Model sync: {data?.updatedAt ? new Date(data.updatedAt).toLocaleString('en-IN') : 'Pending'}</span><span>Backtest evidence: {hasBacktest ? `${backtestYears} years available` : 'Unavailable'}</span><span>Education and research only</span></div>
+        </section>
+
+        {/* THREE-STAGE WORKSPACE */}
+        <nav aria-label="Portfolio builder progress" className="alpha-stepper sticky top-20 z-40 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg shadow-slate-200/50 backdrop-blur-xl">
+          <div className="grid grid-cols-3 gap-1.5">
+            {[
+              { step: 1, label: 'Set amount', detail: 'Choose capital', icon: Database },
+              { step: 2, label: 'Review stocks', detail: `${qualifiedStocks.length} qualify`, icon: ShieldCheck },
+              { step: 3, label: 'Check evidence', detail: hasBacktest ? `${backtestYears}Y backtest` : 'Unavailable', icon: BarChart3 }
+            ].map((stage) => {
+              const StageIcon = stage.icon;
+              const complete = currentStep > stage.step;
+              const active = currentStep === stage.step;
+              const enabled = stage.step <= currentStep || (stage.step === 2 && qualifiedStocks.length > 0);
+              return <button key={stage.step} type="button" disabled={!enabled} onClick={() => enabled && setCurrentStep(stage.step as 1|2|3)} aria-current={active ? 'step' : undefined} className={`alpha-step ${active?'alpha-step-active':complete?'alpha-step-complete':''}`}>
+                <span className="alpha-step-icon">{complete?<CheckCircle2 className="h-4 w-4"/>:<StageIcon className="h-4 w-4"/>}</span>
+                <span className="min-w-0 text-left"><strong>{stage.step}. {stage.label}</strong><small>{stage.detail}</small></span>
+              </button>;
+            })}
+          </div>
+          <div className="alpha-step-progress mt-2"><span style={{width:`${currentStep / 3 * 100}%`}}/></div>
+        </nav>
 
         {/* STEP 1: INVESTMENT AMOUNT */}
         <div className="max-w-3xl mx-auto w-full space-y-6">
 
-            {/* HERO STATS STRIP */}
-            <div className="bg-gradient-to-br from-blue-500/10 to-indigo-500/5 border border-blue-500/10 rounded-2xl p-5 text-center space-y-3 shadow-xl">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-blue-500/10 border border-blue-500/20 rounded-full text-xs font-bold text-blue-400 uppercase tracking-wider">
-                <Sparkles className="h-2.5 w-2.5" />
-                Live Stats Strip
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-2 border-y border-[var(--border-primary)]/80">
-                <div className="text-center">
-                  <div className="text-sm font-bold text-[var(--text-primary)] font-mono">40+</div>
-                  <div className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">STOCKS</div>
-                </div>
-                <div className="text-center border-x border-[var(--border-primary)]/80">
-                  <div className="text-sm font-bold text-[var(--text-primary)] font-mono">{backtestYears}Y</div>
-                  <div className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">DATA</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-sm font-bold text-emerald-400 font-mono">{alphaCagrPct}%</div>
-                  <div className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">CAGR</div>
-                </div>
-              </div>
-              <p className="text-xs font-medium text-[var(--text-tertiary)] leading-normal">
-                Strategy-weighted allocation engine. Enter amount to dynamically compile qualified securities.
-              </p>
-            </div>
-
             {/* INVESTMENT CALCULATOR */}
-            <div id="calculator-section" className="card p-6 space-y-6">
+            <div id="calculator-section" className="alpha-stage-card card p-6 md:p-8 space-y-6">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 bg-[var(--bg-primary)] text-[var(--text-primary)] border border-[var(--border-primary)] rounded text-caption">Step 1</span>
-                  <h2 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-wider">Investment amount</h2>
+                  <span className="alpha-stage-number">1</span>
+                  <div><h2 className="text-xl font-black text-[var(--text-primary)]">Set your working amount</h2><p className="text-sm text-[var(--text-tertiary)]">This controls quantities and weights. It does not place an order.</p></div>
                 </div>
-                <p className="text-xs font-medium text-[var(--text-tertiary)]">Choose mode and inputs to calculate quantities.</p>
               </div>
 
               {/* INPUTS */}
               <div className="space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
                   <div className="space-y-2">
                     <label className="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">
-                      Deploy amount today
+                      Amount to model
                     </label>
                     <div className="relative">
                       <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-[var(--text-tertiary)] font-mono">₹</span>
@@ -566,27 +794,32 @@ const AlphaHubPage: React.FC = () => {
 
               {/* Summary Strip */}
               <div className="bg-[var(--bg-primary)]/30 border border-[var(--border-primary)] rounded-xl p-4 flex items-center justify-between gap-3">
-                <span className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">One-time Investment</span>
+                <span className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">Allocation preview</span>
                 <div className="text-right">
-                  <span className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider block">Deployed Capital</span>
+                  <span className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider block">Working capital</span>
                   <span className="text-sm font-bold text-[var(--text-primary)] font-mono">₹{totalCapital.toLocaleString('en-IN')}</span>
                 </div>
               </div>
 
-              {/* Action Button */}
+              {/* Action Buttons */}
               {totalCapital >= 50000 && baskets.length > 0 && (
-                <button
-                  onClick={scrollToPortfolio}
-                  className="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-caption transition-all active:scale-[0.98] shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2"
-                >
-                  <BarChart3 className="h-4 w-4" />
-                  Build My Portfolio →
-                </button>
+                <div className="space-y-3">
+                  <button
+                    onClick={scrollToPortfolio}
+                    className="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-caption transition-all active:scale-[0.98] shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2"
+                  >
+                    <BarChart3 className="h-4 w-4" />
+                    Review allocation →
+                  </button>
+                </div>
               )}
               {totalCapital < 50000 && (
                 <p className="text-xs font-bold text-[var(--text-muted)] text-center uppercase tracking-wider bg-[var(--bg-primary)]/30 py-2.5 rounded-xl border border-[var(--border-primary)]/50">
                   Minimum investment: ₹50,000
                 </p>
+              )}
+              {totalCapital >= 50000 && qualifiedStocks.length === 0 && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-3"><Info className="h-5 w-5 text-amber-700 shrink-0 mt-0.5"/><div><p className="text-sm font-bold text-amber-950">No stocks qualify right now</p><p className="mt-1 text-xs leading-relaxed text-amber-800">The current dataset has no stock meeting both requirements: an A–D tranche and an audit score of at least 60. Your amount is saved; check again after the next model refresh.</p></div></div>
               )}
             </div>
 
@@ -597,18 +830,18 @@ const AlphaHubPage: React.FC = () => {
         <div className="space-y-8 max-w-5xl mx-auto w-full">
 
             {/* STOCKS TABLE PANEL */}
-            <div id="suggested-portfolio" className="scroll-mt-48 space-y-4">
+            <div id="suggested-portfolio" className="alpha-stage-card scroll-mt-48 space-y-5 rounded-3xl border border-slate-200 bg-white p-5 md:p-7 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 bg-[var(--bg-tertiary)] text-[var(--text-primary)] rounded text-caption border border-[var(--border-primary)]">Step 2</span>
-                    <h2 className="text-base font-bold text-[var(--text-primary)] uppercase tracking-tight">Qualified Stock Allocation</h2>
+                    <span className="alpha-stage-number">2</span>
+                    <h2 className="text-xl font-black text-[var(--text-primary)]">Review every included stock</h2>
                     <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/10 rounded text-caption">
                       {qualifiedStocks.length} stocks
                     </span>
                   </div>
                   <p className="text-xs font-medium text-[var(--text-tertiary)]">
-                    Rules-based allocation details for your active strategy portfolio. Only grades A–D included.
+                    Check the reason, price reference, quantity and portfolio weight before saving. Only A–D grades with an audit score of at least 60 are included.
                   </p>
                 </div>
               </div>
@@ -641,7 +874,7 @@ const AlphaHubPage: React.FC = () => {
               </div>
 
               {/* Desktop Stock Table */}
-              <div className="hidden md:block bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-2xl overflow-hidden shadow-2xl">
+              <div data-tour="alpha-table" className="hidden md:block bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-2xl overflow-hidden shadow-2xl">
                 <div className="overflow-x-auto custom-scrollbar">
                   <table className="w-full text-left border-collapse">
                     <thead>
@@ -655,6 +888,7 @@ const AlphaHubPage: React.FC = () => {
                         <th className="px-3 py-3.5 w-[8%] text-right bg-blue-500/5 text-blue-400">Qty</th>
                         <th className="px-3 py-3.5 w-[12%] text-right bg-blue-500/5 text-blue-400">Amount</th>
                         <th className="px-3 py-3.5 w-[8%] text-right font-medium text-[var(--text-tertiary)]">Weight</th>
+                        <th className="px-3 py-3.5 w-[6%] text-center">Watch</th>
                         <th className="px-3 py-3.5 w-[6%] text-center">View</th>
                       </tr>
                     </thead>
@@ -678,6 +912,9 @@ const AlphaHubPage: React.FC = () => {
                                 <div className="flex flex-col font-sans">
                                   <span className="text-xs font-bold text-[var(--text-primary)] uppercase group-hover:text-blue-400 transition-colors">{stock.symbol}</span>
                                   <span className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">{stock.basketSource || stock.capType}</span>
+                                  {stock.strategy && (
+                                    <span className="text-[10px] font-semibold text-blue-400/90 truncate mt-0.5">{stock.strategy}</span>
+                                  )}
                                 </div>
                               </td>
                               <td className="px-3 py-3 text-xs font-bold text-[var(--text-tertiary)]">{stock.sector}</td>
@@ -687,20 +924,25 @@ const AlphaHubPage: React.FC = () => {
                                 <span className="text-xs text-emerald-500 ml-1">({targetPct}%)</span>
                               </td>
                               <td className="px-3 py-3 text-center">
-                                {validGrade !== 'NONE' ? (
-                                  <span className={`px-2 py-0.5 rounded text-xs font-bold font-mono border ${
-                                    grade === 'A' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
-                                    grade === 'B' ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' :
-                                    grade === 'C' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' :
-                                    'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                                  }`}>
-                                    {grade}
+                                <div className="flex flex-col items-center gap-1">
+                                  {validGrade !== 'NONE' ? (
+                                    <span className={`px-2 py-0.5 rounded text-xs font-bold font-mono border ${
+                                      grade === 'A' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
+                                      grade === 'B' ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' :
+                                      grade === 'C' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' :
+                                      'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                                    }`}>
+                                      {grade}
+                                    </span>
+                                  ) : (
+                                    <span className="px-2 py-0.5 rounded text-xs font-bold font-mono bg-[var(--bg-tertiary)] text-[var(--text-muted)] border border-[var(--border-secondary)]">
+                                      —
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] font-extrabold text-emerald-400 font-mono">
+                                    Score: {stock.score || 0}/100
                                   </span>
-                                ) : (
-                                  <span className="px-2 py-0.5 rounded text-xs font-bold font-mono bg-[var(--bg-tertiary)] text-[var(--text-muted)] border border-[var(--border-secondary)]">
-                                    —
-                                  </span>
-                                )}
+                                </div>
                               </td>
                               <td className="px-3 py-3 text-right">
                                 <span className={`font-bold ${isDown ? 'text-amber-500' : 'text-[var(--text-primary)]'}`}>
@@ -710,6 +952,12 @@ const AlphaHubPage: React.FC = () => {
                               <td className="px-3 py-3 text-right text-blue-400 font-bold bg-blue-500/5 text-xs">{qty}</td>
                               <td className="px-3 py-3 text-right font-bold bg-blue-500/5 text-[var(--text-primary)]">₹{Math.round(amount).toLocaleString()}</td>
                               <td className="px-3 py-3 text-right text-xs font-bold text-[var(--text-tertiary)]">{weightPct.toFixed(1)}%</td>
+                              <td className="px-3 py-3 text-center">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <BuyTriggerButton prefill={{ symbol: stock.symbol, currentPrice: stock.currentPrice, strategy: stock.strategy, tranche: stock.tranche, target: stock.target }} />
+                                  <WatchlistButton symbol={stock.symbol} />
+                                </div>
+                              </td>
                               <td className="px-3 py-3 text-center">
                                 <Link to={`/stock/${stock.symbol}`} className="p-1.5 bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] hover:bg-[var(--bg-primary)] hover:text-[var(--text-primary)] transition-all inline-flex items-center rounded-lg shadow-sm border border-[var(--border-primary)]">
                                   <ArrowUpRight className="h-3.5 w-3.5" />
@@ -763,6 +1011,8 @@ const AlphaHubPage: React.FC = () => {
                             </div>
                             <div className="text-right shrink-0 ml-2 flex items-center gap-2">
                               <span className="text-sm font-bold text-blue-400 font-mono">{qty} qty</span>
+                              <BuyTriggerButton prefill={{ symbol: stock.symbol, currentPrice: stock.currentPrice, strategy: stock.strategy, tranche: stock.tranche, target: stock.target }} />
+                              <WatchlistButton symbol={stock.symbol} />
                               <ChevronDown className={`h-3.5 w-3.5 text-[var(--text-muted)] transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                             </div>
                           </div>
@@ -796,7 +1046,7 @@ const AlphaHubPage: React.FC = () => {
                                 </div>
                                 <div className="text-right">
                                   <span className="text-[7.5px] text-[var(--text-muted)] block mb-0.5 uppercase font-bold">ROI</span>
-                                  <span className="text-emerald-400 font-bold">+{Number(stock.roi || 0).toFixed(1)}%</span>
+                                  <span className={`font-bold ${(stock.roi ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{(stock.roi ?? 0) >= 0 ? '+' : ''}{Number(stock.roi ?? 0).toFixed(1)}%</span>
                                 </div>
                               </div>
                               <Link to={`/stock/${stock.symbol}`} className="flex items-center justify-center gap-1 py-2 bg-[var(--bg-tertiary)] rounded-xl text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider hover:bg-[var(--bg-primary)] transition-colors">
@@ -812,36 +1062,45 @@ const AlphaHubPage: React.FC = () => {
 
               {/* Table footer */}
               <div className="bg-[var(--bg-primary)]/20 border border-[var(--border-primary)] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider">
-                <span>Rules-based allocation • 40-stock target portfolio • 50:30:20 cap mix</span>
-                <span className="text-blue-400">Strategy-weighted quantities</span>
+                <span>Rules-based allocation • {qualifiedStocks.length}-stock portfolio • {largeCount}L : {midCount}M : {smallCount}S</span>
+                <span className="text-blue-400">Cap-weighted quantities</span>
               </div>
             </div>
 
             {/* Step 2 -> 3 navigation */}
-            <div className="flex justify-center pt-2">
+            <div className="grid sm:grid-cols-2 gap-3 pt-2 max-w-2xl mx-auto">
+              <button
+                onClick={handleCreatePortfolio}
+                disabled={creatingPortfolio || qualifiedStocks.length === 0}
+                className="inline-flex items-center justify-center gap-2 px-8 py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-2xl text-caption font-bold transition-all active:scale-[0.98] shadow-lg shadow-emerald-500/20 disabled:opacity-50"
+              >
+                {creatingPortfolio ? <><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Saving…</> : <><Database className="h-4 w-4" />Save this portfolio</>}
+              </button>
               <button
                 onClick={scrollToPerformance}
-                className="inline-flex items-center gap-2 px-8 py-3.5 bg-[var(--bg-tertiary)] hover:bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-2xl text-caption hover:bg-[var(--bg-tertiary)] transition-all border border-[var(--border-primary)]"
+                disabled={!hasBacktest}
+                title={hasBacktest ? 'Open the historical model' : 'Historical evidence is not available for this model yet'}
+                className="inline-flex items-center justify-center gap-2 px-8 py-3.5 bg-[var(--bg-tertiary)] hover:bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-2xl text-caption transition-all border border-[var(--border-primary)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <BarChart3 className="h-4 w-4" />
-                View Performance History →
+                {hasBacktest ? 'Review historical model →' : 'Historical model unavailable'}
               </button>
             </div>
 
             {/* STEP 3: PERFORMANCE HISTORY */}
-            {currentStep >= 3 && (
+            {currentStep >= 3 && hasBacktest && (
             <div className="space-y-4">
-            <div id="backtest-performance" className="scroll-mt-48 space-y-4">
+            <div id="backtest-performance" className="alpha-stage-card scroll-mt-48 space-y-5 rounded-3xl border border-slate-200 bg-white p-5 md:p-7 shadow-sm">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 bg-[var(--bg-tertiary)] text-[var(--text-primary)] border border-[var(--border-primary)] rounded text-caption">Step 3</span>
-                  <h2 className="text-base font-bold text-[var(--text-primary)] uppercase tracking-tight">Backtest Performance History</h2>
+                  <span className="alpha-stage-number">3</span>
+                  <h2 className="text-xl font-black text-[var(--text-primary)]">Check the historical evidence</h2>
                   <span className="px-2 py-0.5 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded text-caption">
                     {perfYears}Y data
                   </span>
                 </div>
                 <p className="text-xs font-medium text-[var(--text-tertiary)]">
-                  Historical simulation of actual strategy rules (entry/exit cycles) across your allocation.
+                  Explore the historical model by time window. These are simulated results, including modeled entries and exits, rather than actual account returns.
                 </p>
               </div>
 
@@ -1054,21 +1313,25 @@ const AlphaHubPage: React.FC = () => {
               )}
             </div>
 
-            {/* System Status Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-4 text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider border-t border-[var(--border-primary)] pt-6">
-              <div className="flex items-center gap-2">
-                <Activity className="h-3 w-3 text-emerald-400" />
-                Alpha Desk sync: <span className="text-emerald-400">Optimal</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Database className="h-3 w-3" />
-                20-year historical data active
-              </div>
-              <div className="flex items-center gap-2">
-                <Lock className="h-3 w-3" />
-                End-to-end encrypted
-              </div>
-            </div>
+             {/* System Status Footer */}
+             <div className="flex flex-wrap items-center justify-between gap-4 text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider border-t border-[var(--border-primary)] pt-6">
+               <div className="flex items-center gap-2">
+                 <Activity className="h-3 w-3 text-emerald-400" />
+                 Alpha Desk sync: <span className="text-emerald-400">{data?.updatedAt ? new Date(data.updatedAt).toLocaleString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Pending'}</span>
+               </div>
+               <div className="flex items-center gap-2">
+                 <Database className="h-3 w-3" />
+                 {hasBacktest ? `${backtestYears}Y backtest data available` : 'Backtest data unavailable'}
+               </div>
+               <div className="flex items-center gap-2">
+                 <Lock className="h-3 w-3" />
+                 Authenticated session
+               </div>
+               <div className="flex items-center gap-2">
+                 <Zap className="h-3 w-3" />
+                 Strategy: Alpha-40 Multi-Basket
+               </div>
+             </div>
             </div>
           )}
           </div>
@@ -1086,5 +1349,9 @@ const AlphaHubPage: React.FC = () => {
     </div>
   );
 };
+
+const AlphaMetric = ({ label, value, tone }: { label: string; value: string; tone: string }) => (
+  <div className={`alpha-metric alpha-metric-${tone}`}><span>{label}</span><strong>{value}</strong></div>
+);
 
 export default AlphaHubPage;

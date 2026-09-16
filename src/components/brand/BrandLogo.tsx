@@ -7,75 +7,127 @@ interface LogoProps {
   variant?: 'light' | 'dark';
 }
 
-const BrandLogo: React.FC<LogoProps> = ({ 
-  className = "", 
-  size = 32, 
+// MarketBeacon Pro — Lighthouse Beacon (Navy #0A1628 + Gold #D4AF37)
+// Matches ChatGPT generated sheet Image 1 — simplified for favicon legibility
+const BrandLogo: React.FC<LogoProps> = ({
+  className = "",
+  size = 32,
   hideText = false,
   variant = 'dark'
 }) => {
   const isDark = variant === 'dark';
-  
+  const navy = '#0A1628';
+  const gold = '#D4AF37';
+
   return (
-    <div className={`flex items-center space-x-3.5 ${className}`}>
-      {/* The Beacon Icon */}
-      <div 
-        className="relative flex items-center justify-center shrink-0 group select-none"
+    <div className={`flex items-center space-x-3 ${className}`}>
+      {/* Beacon Icon — Lighthouse + Candles + Beam */}
+      <div
+        className="relative flex items-center justify-center shrink-0 select-none"
         style={{ width: size, height: size }}
+        aria-hidden
       >
-        {/* Glowing Background Effect */}
-        <div className="absolute inset-0 bg-gradient-to-tr from-blue-600/35 to-indigo-600/25 blur-lg rounded-full scale-150 group-hover:scale-175 transition-transform duration-500 animate-pulse" />
-        
-        {/* SVG Icon Construction */}
-        <svg 
-          viewBox="0 0 40 40" 
-          className="relative z-10 w-full h-full drop-shadow-[0_0_15px_rgba(37,99,235,0.4)] group-hover:rotate-12 transition-transform duration-500"
-          fill="none" 
+        <svg
+          viewBox="0 0 100 100"
+          className="w-full h-full"
+          fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
-          <defs>
-             <linearGradient id="logoGlow" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#3b82f6"/>
-                <stop offset="100%" stopColor="#6366f1"/>
-             </linearGradient>
-          </defs>
+          {/* Outer circular arc — gap at top-right for beam */}
+          <path
+            d="M 18 58 A 38 38 0 1 1 82 18"
+            stroke={isDark ? '#ffffff' : navy}
+            strokeWidth="5"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 84 28 A 38 38 0 0 1 86 52"
+            stroke={isDark ? '#ffffff' : navy}
+            strokeWidth="5"
+            fill="none"
+            strokeLinecap="round"
+            opacity="0.95"
+          />
 
-          {/* Outer Shield/Hex with Gradient Stroke */}
-          <path 
-            d="M20 2L36 11V29L20 38L4 29V11L20 2Z" 
-            fill={isDark ? "rgba(15,23,42,0.85)" : "#ffffff"} 
-            stroke="url(#logoGlow)" 
-            strokeWidth="3"
-            strokeLinejoin="round"
+          {/* Wave base */}
+          <path
+            d="M 12 84 C 22 76, 32 78, 42 84 C 52 90, 68 88, 88 74 C 78 82, 58 96, 38 90 C 22 86, 14 84, 12 84Z"
+            fill={isDark ? '#ffffff' : navy}
           />
-          
-          {/* Signal Pulse Beacon */}
-          <path 
-            d="M13 27V19L20 13L27 19V27" 
-            stroke="url(#logoGlow)" 
-            strokeWidth="3" 
-            strokeLinecap="round" 
-            strokeLinejoin="round" 
+          <path
+            d="M 18 88 C 28 82, 38 84, 48 88 C 58 92, 70 90, 82 82"
+            stroke={isDark ? '#ffffff' : navy}
+            strokeWidth="1.2"
+            fill="none"
+            opacity="0.35"
           />
-          <circle cx="20" cy="19" r="3" fill="#6366f1" className="animate-ping" style={{ transformOrigin: '20px 19px' }} />
-          <circle cx="20" cy="19" r="2.5" fill="#3b82f6" />
-          
-          {/* Base lines */}
-          <path d="M16 27H24" stroke="url(#logoGlow)" strokeWidth="2.5" strokeLinecap="round"/>
+
+          {/* Lighthouse tower */}
+          <path
+            d="M 38 78 L 40 34 L 60 34 L 62 78 Z"
+            fill={isDark ? '#ffffff' : navy}
+          />
+          {/* Tower highlight (slight) */}
+          <path
+            d="M 48 34 L 52 34 L 51 78 L 47 78 Z"
+            fill={isDark ? 'rgba(10,22,40,0.12)' : 'rgba(255,255,255,0.12)'}
+          />
+          {/* Lantern room */}
+          <path d="M 42 34 L 38 26 L 62 26 L 58 34 Z" fill={isDark ? '#ffffff' : navy} />
+          <path d="M 40 26 L 60 26 L 58 18 L 42 18 Z" fill={isDark ? '#ffffff' : navy} />
+          {/* Roof */}
+          <path d="M 36 18 L 50 6 L 64 18 Z" fill={isDark ? '#ffffff' : navy} />
+          {/* Roof tip */}
+          <circle cx={50} cy={7} r={1.8} fill={isDark ? '#ffffff' : navy} />
+          {/* Light window */}
+          <rect x={44} y={28} width={12} height={5} rx={1} fill={gold} opacity={0.95} />
+
+          {/* Beacon beam — gold triangle */}
+          <path d="M 58 27 L 92 12 L 92 42 Z" fill={gold} />
+
+          {/* Candlesticks — simplified to 5 for legibility (matches refined spec) */}
+          {/* Left group */}
+          <g>
+            <rect x={18} y={48} width={5} height={20} rx={0.8} fill={isDark ? '#ffffff' : navy} />
+            <rect x={20} y={40} width={1.4} height={10} fill={isDark ? '#ffffff' : navy} />
+            {/* Small gold wick tip */}
+            <rect x={17.5} y={68} width={3} height={2.5} fill={gold} opacity={0} />
+          </g>
+          <g>
+            <rect x={27} y={62} width={5} height={12} rx={0.8} fill={gold} />
+            <rect x={29} y={54} width={1.4} height={10} fill={gold} />
+          </g>
+          {/* Center-right cluster */}
+          <g>
+            <rect x={66} y={50} width={5} height={18} rx={0.8} fill={gold} />
+            <rect x={68} y={42} width={1.4} height={10} fill={gold} />
+          </g>
+          <g>
+            <rect x={74} y={56} width={6} height={22} rx={0.8} fill={isDark ? '#ffffff' : navy} stroke={isDark ? navy : '#ffffff'} strokeWidth={isDark ? 0.6 : 0} />
+            <rect x={76.7} y={48} width={1.4} height={10} fill={isDark ? '#ffffff' : navy} />
+          </g>
+          <g>
+            <rect x={83.5} y={48} width={5} height={20} rx={0.8} fill={gold} />
+            <rect x={85.5} y={40} width={1.4} height={10} fill={gold} />
+          </g>
+          {/* Tiny gold foot */}
+          <path d="M 22 76 L 18 82 L 24 78 Z" fill={gold} />
         </svg>
       </div>
 
       {!hideText && (
-        <div className="flex flex-col leading-none select-none">
-          <div className={`flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            <span className="text-[17px] font-bold tracking-tighter uppercase italic leading-none">
-               Market<span className="text-blue-500">Beacon</span>
+        <div className="hidden sm:flex flex-col leading-none select-none -space-y-0.5">
+          <div className="flex items-center gap-1 leading-none">
+            <span className={`text-[17px] font-extrabold tracking-tight leading-none ${isDark ? 'text-white' : 'text-[#0A1628]'}`} style={{ fontFamily: 'Inter, Satoshi, Outfit, sans-serif' }}>
+              Market<span style={{ color: gold }}>Beacon</span>
             </span>
-            <span className="px-2 py-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold rounded-lg italic tracking-wider leading-none shadow-lg shadow-blue-500/20">
-               PRO
+            <span className="px-[6px] py-[3px] text-white text-[10px] font-black rounded-[6px] leading-none uppercase tracking-wider shadow-sm" style={{ background: isDark ? gold : navy, color: isDark ? navy : '#fff' }}>
+              Pro
             </span>
           </div>
-          <span className={`text-caption uppercase tracking-[0.45em] mt-1.5 ml-0.5 ${isDark ? 'text-blue-400' : 'text-slate-400'}`}>
-             Institutional Node
+          <span className="text-[9.5px] tracking-[0.18em] font-medium leading-none mt-1" style={{ color: isDark ? '#E2E8F0' : '#64748b', fontFamily: 'Inter, Outfit, sans-serif' }}>
+            Weekend ka system. Hafte bhar ka discipline.
           </span>
         </div>
       )}

@@ -2,15 +2,16 @@ import React, { useState } from 'react';
 import { Bot, Sparkles, ChevronDown, ChevronUp, Loader2, AlertTriangle, CheckCircle2, XCircle, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { getApiUrl, safeJsonParse, getAuthHeaders } from '../../lib/api-utils';
+import { getApiUrl, safeJsonParse } from '../../lib/api-utils';
 
 const API_URL = getApiUrl();
 
 interface AiSuggestionPanelProps {
   symbol: string;
+  basket?: string;
 }
 
-const AiSuggestionPanel: React.FC<AiSuggestionPanelProps> = ({ symbol }) => {
+const AiSuggestionPanel: React.FC<AiSuggestionPanelProps> = ({ symbol, basket }) => {
   const [analysis, setAnalysis] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -22,8 +23,9 @@ const AiSuggestionPanel: React.FC<AiSuggestionPanelProps> = ({ symbol }) => {
     try {
       const res = await fetch(`${API_URL}/api/ai/analyze-stock`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ symbol })
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ symbol, basket })
       });
       const data = await safeJsonParse(res);
       if (data?.error) {
@@ -74,7 +76,7 @@ const AiSuggestionPanel: React.FC<AiSuggestionPanelProps> = ({ symbol }) => {
               <div className="space-y-1">
                 <p className="text-xs font-bold text-white uppercase tracking-wider">Strategy Alignment Check</p>
                 <p className="text-[10px] text-slate-500 leading-relaxed max-w-[220px] mx-auto">
-                  Run the MarketBeacon Pro quantitative filter to check buy zones for {symbol}.
+                  Run the MarketBeacon Pro quantitative filter to check institutional setups for {symbol}.
                 </p>
               </div>
               <button

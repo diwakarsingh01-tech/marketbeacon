@@ -2,20 +2,21 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  LayoutGrid, Zap, Briefcase, BookOpen, TrendingUp,
+  Zap, Briefcase, BookOpen, TrendingUp,
   Search, ArrowRight, Activity, BarChart3, Star,
   Wallet, TrendingDown,
-  RefreshCw, PieChart, Sparkles, ChevronRight, Bell,
-  CheckCircle2, Info
+  PieChart, Sparkles, ChevronRight,
+  Info
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getApiUrl, safeJsonParse } from '../lib/api-utils';
 import { authFetch } from '../lib/authFetch';
 import SEO from '../components/SEO';
 import { BASKETS } from '../data/stocks';
-import type { IndexResult, WatchlistItem, TradeRecord, StockPriceResult, AllStockItem, Notification } from '../types';
+import type { IndexResult, WatchlistItem, TradeRecord, StockPriceResult, AllStockItem } from '../types';
 
 const API_URL = getApiUrl();
+
 
 interface StatCardProps {
   title: string;
@@ -27,42 +28,45 @@ interface StatCardProps {
 }
 
 const StatCard: React.FC<StatCardProps> = ({ title, value, icon: Icon, color, subtitle, change }) => {
-  const colors: Record<string, string> = {
-    blue: 'bg-blue-500/10 border-blue-500/20 text-blue-400',
-    emerald: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400',
-    amber: 'bg-amber-500/10 border-amber-500/20 text-amber-400',
-    purple: 'bg-purple-500/10 border-purple-500/20 text-purple-400',
-    rose: 'bg-rose-500/10 border-rose-500/20 text-rose-400',
+  const iconColorMap: Record<string, string> = {
+    blue: 'text-[var(--signal-buy)]',
+    emerald: 'text-[var(--signal-buy)]',
+    amber: 'text-[var(--accent-amber)]',
+    purple: 'text-[var(--accent-purple)]',
+    rose: 'text-[var(--signal-sell)]',
   };
+  const iconCls = iconColorMap[color] || iconColorMap.emerald;
 
   return (
     <motion.div
-      whileHover={{ y: -3, scale: 1.02 }}
-      className="card p-5 flex flex-col justify-between min-h-[110px]"
+      whileHover={{ y: -3 }}
+      whileTap={{ scale: 0.98 }}
+      transition={{ type: 'spring', stiffness: 300, damping: 22 }}
+      className="card p-5 flex flex-col justify-between min-h-[118px] cursor-default"
     >
-      <div className="flex justify-between items-center mb-3">
-        <span className="text-xs font-semibold text-[var(--text-tertiary)] uppercase tracking-wider">{title}</span>
-        <div className={`p-2 rounded-lg border ${colors[color]} backdrop-blur-sm`}>
-          <Icon className="h-4 w-4" />
+      <div className="flex justify-between items-start mb-3">
+        <span className="text-caption text-[var(--text-muted)]">{title}</span>
+        <div className="p-2 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-primary)]">
+          <Icon className={`h-4 w-4 ${iconCls}`} />
         </div>
       </div>
+
       <div>
-        <div className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">{value}</div>
-        <div className="flex items-center gap-2 mt-1">
+        <div className="text-2xl font-black text-[var(--text-primary)] tracking-tight leading-none tabular-nums">{value}</div>
+        <div className="flex items-center gap-2 mt-1.5">
           {change && (
-            <span className={`text-label flex items-center gap-1 ${
-              change.positive ? 'text-emerald-400' : 'text-rose-400'
-            }`}>
+            <span className={`text-xs font-bold flex items-center gap-1 ${change.positive ? 'text-[var(--signal-buy)]' : 'text-[var(--signal-sell)]'}`}>
               {change.positive ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
               {change.value}
             </span>
           )}
-          {subtitle && <span className="text-xs text-[var(--text-muted)] font-medium">{subtitle}</span>}
+          {subtitle && <span className="text-[11px] text-[var(--text-muted)] font-medium">{subtitle}</span>}
         </div>
       </div>
     </motion.div>
   );
 };
+
 
 interface QuickLink {
   icon: React.FC<React.SVGProps<SVGSVGElement>>;
@@ -75,21 +79,23 @@ interface QuickLink {
 }
 
 const quickLinks: QuickLink[] = [
-  { icon: Search, label: 'Audit a Stock', path: '/screener', desc: 'Search & score any NSE/BSE stock', bg: 'bg-blue-500/10', border: 'border-blue-500/20', iconCls: 'text-blue-400' },
-  { icon: TrendingUp, label: 'Alpha Signals', path: '/alpha-hub', desc: 'Active institutional setups', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', iconCls: 'text-emerald-400' },
-  { icon: Briefcase, label: 'Portfolio', path: '/portfolio', desc: 'Track holdings & P&L', bg: 'bg-amber-500/10', border: 'border-amber-500/20', iconCls: 'text-amber-400' },
-  { icon: BookOpen, label: 'Trade Journal', path: '/trades', desc: 'Verify & log trades', bg: 'bg-purple-500/10', border: 'border-purple-500/20', iconCls: 'text-purple-400' },
-  { icon: LayoutGrid, label: 'Screener Matrix', path: '/screener', desc: 'Real-time stock matrix', bg: 'bg-rose-500/10', border: 'border-rose-500/20', iconCls: 'text-rose-400' },
-  { icon: BarChart3, label: 'Charts Terminal', path: '/charts', desc: 'Advanced charting suite', bg: 'bg-blue-500/10', border: 'border-blue-500/20', iconCls: 'text-blue-400' },
+  { icon: Search, label: 'Stock Screener', path: '/screener', desc: 'Find and audit a stock', bg: 'bg-[var(--signal-buy)]/10', border: 'border-[var(--signal-buy)]/20', iconCls: 'text-[var(--signal-buy)]' },
+  { icon: TrendingUp, label: 'Alpha Portfolio', path: '/alpha-hub', desc: 'Build from qualified stocks', bg: 'bg-cyan-500/10', border: 'border-cyan-500/20', iconCls: 'text-cyan-400' },
+  { icon: BarChart3, label: 'Charts', path: '/charts', desc: 'Validate the price setup', bg: 'bg-blue-500/10', border: 'border-blue-500/20', iconCls: 'text-blue-400' },
+  { icon: Briefcase, label: 'Portfolio', path: '/portfolio', desc: 'Monitor holdings and P&L', bg: 'bg-[var(--accent-amber)]/10', border: 'border-[var(--accent-amber)]/20', iconCls: 'text-[var(--accent-amber)]' },
+  { icon: BookOpen, label: 'Trade Journal', path: '/trades', desc: 'Record decisions and exits', bg: 'bg-[var(--accent-purple)]/10', border: 'border-[var(--accent-purple)]/20', iconCls: 'text-[var(--accent-purple)]' },
+  { icon: Zap, label: 'Short Term', path: '/short-term', desc: 'Review ABCD trade plans', bg: 'bg-rose-500/10', border: 'border-rose-500/20', iconCls: 'text-rose-400' },
 ];
 
 interface BuyZoneCard {
   symbol: string;
   entryPrice: number;
-  target: number;
   currentPrice: number;
   score: number;
+  auditScore: number;
+  smartMoney: number;
   strategy: string;
+  entryTime: string | null;
 }
 
 const AppHome: React.FC = () => {
@@ -104,19 +110,32 @@ const AppHome: React.FC = () => {
   const [trades, setTrades] = useState<TradeRecord[]>([]);
   const [stockPrices, setStockPrices] = useState<Record<string, number>>({});
   const [stockCaps, setStockCaps] = useState<Record<string, number>>({});
-  // Buy zones
+  // Active setup zones
   const [buyZones, setBuyZones] = useState<BuyZoneCard[]>([]);
   const [loadingZones, setLoadingZones] = useState(true);
+  const [dateRange, setDateRange] = useState<'today' | '7d' | 'all'>('today');
 
-  // Day P&L tracking
-  const [dayPnL, setDayPnL] = useState<number>(0);
+  // Filter buyZones by date range
+  const filteredBuyZones = useMemo(() => {
+    if (dateRange === 'all') return buyZones;
+    const now = new Date();
+    const cutoff = new Date();
+    if (dateRange === 'today') {
+      cutoff.setHours(0, 0, 0, 0);
+    } else {
+      cutoff.setDate(now.getDate() - 7);
+    }
+    return buyZones.filter((z) => {
+      if (!z.entryTime) return false;
+      return new Date(z.entryTime) >= cutoff;
+    });
+  }, [buyZones, dateRange]);
 
-  // Notifications
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [notifIndex, setNotifIndex] = useState(0);
+   // Day P&L tracking
+   const [dayPnL, setDayPnL] = useState<number>(0);
 
-  const tierColor = user?.tier === 'alpha' ? 'amber' : user?.tier === 'pro' ? 'blue' : 'emerald';
-  const tierLabel = user?.tier === 'alpha' ? 'Alpha' : user?.tier === 'pro' ? 'Pro' : 'Free';
+   const tierColor = user?.tier === 'alpha' ? 'amber' : user?.tier === 'pro' ? 'blue' : 'emerald';
+   const tierLabel = user?.tier === 'alpha' ? 'Alpha' : user?.tier === 'pro' ? 'Pro' : 'Free';
 
   // Fetch market indices
   useEffect(() => {
@@ -182,30 +201,37 @@ const AppHome: React.FC = () => {
       .catch(() => {});
   }, [watchlist, trades]);
 
-  // Fetch active buy zones
+  // Fetch active setup zones — runs once on mount (cache on backend makes repeats instant)
   useEffect(() => {
     setLoadingZones(true);
-    Promise.all([
-      authFetch('/api/backtest/audit?basket=ALL').then(r => r.json()),
-    ])
-      .then(([data]) => {
+    authFetch('/api/backtest/audit?basket=ALL')
+      .then(r => r.json())
+      .then((data) => {
         const results = data.allStocks || [];
-        const buyZoneStocks = results
-          .filter((s: AllStockItem) => s.isBuyZone && s.entryPrice && s.target)
-          .sort((a: AllStockItem, b: AllStockItem) => (b.score || 0) - (a.score || 0))
+        const setupZoneStocks = results
+          .filter((s: AllStockItem) => s.isBuyZone && s.entryPrice)
+          // Sort by most recent trigger first (entryTime), then by score
+          .sort((a: AllStockItem, b: AllStockItem) => {
+            const timeA = a.entryTime ? new Date(a.entryTime).getTime() : 0;
+            const timeB = b.entryTime ? new Date(b.entryTime).getTime() : 0;
+            if (timeB !== timeA) return timeB - timeA;
+            return (b.score || 0) - (a.score || 0);
+          })
           .map((s: AllStockItem) => ({
             symbol: s.symbol,
             entryPrice: s.entryPrice || 0,
-            target: s.target || 0,
-            currentPrice: stockPrices[s.symbol] || s.currentPrice || 0,
+            currentPrice: s.currentPrice || 0,
             score: s.score || 0,
+            auditScore: s.auditScore || 0,
+            smartMoney: s.smartMoney || 0,
             strategy: s.strategy || 'Institutional',
+            entryTime: s.entryTime || null,
           }));
-        setBuyZones(buyZoneStocks);
+        setBuyZones(setupZoneStocks);
       })
       .catch(() => {})
       .finally(() => setLoadingZones(false));
-  }, [stockPrices]);
+  }, []);
 
   const ALL_SYMBOLS = useMemo(() => {
     const s = new Set<string>();
@@ -293,31 +319,7 @@ const AppHome: React.FC = () => {
     } catch {}
   }, [portfolioSummary.totalCurrent]);
 
-  // Fetch real notifications
-  useEffect(() => {
-    const fetchNotifs = async () => {
-      try {
-        const res = await authFetch('/api/notifications');
-        if (!res.ok) return;
-        const data = await safeJsonParse(res);
-        if (Array.isArray(data)) setNotifications(data);
-      } catch {}
-    };
-    fetchNotifs();
-    const interval = setInterval(fetchNotifs, 60000);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Rotate notification ticker
-  useEffect(() => {
-    if (notifications.length < 2) return;
-    const t = setInterval(() => {
-      setNotifIndex(prev => (prev + 1) % notifications.length);
-    }, 4000);
-    return () => clearInterval(t);
-  }, [notifications]);
-
-  // Closed trades for recent activity
+   // Closed trades for recent activity
   const closedTrades = useMemo(() => {
     return trades.filter(t => t.status === 'CLOSED').sort((a, b) => {
       const da = a.exit_date || a.entry_date || '';
@@ -329,84 +331,63 @@ const AppHome: React.FC = () => {
   // Format large numbers
   const fmt = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+
+  const niftyObj = indices.find(idx => idx.name === 'NIFTY 50') || { name: 'NIFTY 50', price: null, change: null, ath: null };
+
+
+
+
+
   return (
     <>
       <SEO title="Dashboard | MarketBeacon Pro" description="Your institutional audit command center" />
 
-      <div className="p-4 md:p-6 lg:p-8 max-w-[1400px] mx-auto space-y-8">
+       <div className="p-4 md:p-6 lg:p-8 max-w-[1400px] mx-auto space-y-6">
 
-        {/* ── Market Indices + Alerts Ticker ── */}
-        <div className="card overflow-hidden">
-          <div className="flex divide-x divide-[var(--border-primary)] overflow-x-auto py-3 px-4 whitespace-nowrap scrollbar-none text-caption items-center">
-            {indices.map((idx, i) => (
-              <div key={i} className="flex items-center gap-3 px-5">
-                <span className="text-[var(--text-secondary)]">{idx.name}</span>
-                <span className="font-bold text-[var(--text-primary)]">{idx.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
-                <span className={`flex items-center gap-0.5 text-label ${idx.change >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                  {idx.change >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                  {idx.change >= 0 ? '+' : ''}{idx.change.toFixed(2)}%
-                </span>
+        {/* ── Decision desk hero ── */}
+        <section className="app-command relative overflow-hidden rounded-[2rem] border border-slate-800 bg-slate-950 p-6 text-white md:p-9">
+          <div className="app-command-grid absolute inset-0 pointer-events-none" />
+          <div className="relative grid gap-8 lg:grid-cols-[1.35fr_.65fr] lg:items-end">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[.18em] ${tierColor === 'amber' ? 'border-amber-400/30 bg-amber-400/10 text-amber-300' : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'}`}>{tierLabel} workspace</span>
+                <span className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-[10px] font-bold text-slate-300">Research and tracking</span>
               </div>
-            ))}
-            {indices.length === 0 && (
-              <div className="flex items-center gap-2 text-[var(--text-muted)] text-xs px-5">
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Loading market data...
+              <p className="mt-6 text-xs font-bold uppercase tracking-[.22em] text-emerald-300">Your decision desk</p>
+              <h1 className="mt-2 max-w-3xl text-3xl font-black tracking-tight md:text-5xl">
+                {user?.name ? `${user.name.split(' ')[0]}, ` : ''}find the next action without the noise.
+              </h1>
+              <p className="mt-4 max-w-2xl text-sm leading-6 text-slate-300 md:text-base">Screen ideas, verify the evidence, and monitor your positions from one place. Signals are research inputs; you remain in control of every decision.</p>
+              <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                <Link to="/screener" className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 transition hover:bg-emerald-400"><Search className="h-4 w-4"/>Audit a stock</Link>
+                <Link to="/alpha-hub" className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-5 py-3.5 text-sm font-bold text-white transition hover:border-cyan-400/50"><Sparkles className="h-4 w-4 text-cyan-300"/>Review qualified stocks</Link>
               </div>
-            )}
-            {notifications.length > 0 && (
-              <>
-                <div className="flex items-center gap-1.5 px-5 shrink-0">
-                  <Bell className="w-4 h-4 text-amber-400" />
-                </div>
-                <div className="flex-1 min-w-0 overflow-hidden relative h-5 px-5">
-                  <motion.div
-                    key={notifIndex}
-                    initial={{ y: 12, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    exit={{ y: -12, opacity: 0 }}
-                    transition={{ duration: 0.3 }}
-                    className="absolute inset-0 flex items-center"
-                  >
-                    <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                      {notifications[notifIndex]?.title && (
-                        <span className="text-amber-400 mr-1.5">{notifications[notifIndex].title}:</span>
-                      )}
-                      {notifications[notifIndex]?.message || ''}
-                    </span>
-                  </motion.div>
-                </div>
-                {notifications.filter(n => n.unread).length > 0 && (
-                  <span className="text-caption text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full shrink-0 mr-3">
-                    {notifications.filter(n => n.unread).length} new
-                  </span>
-                )}
-              </>
-            )}
+            </div>
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 backdrop-blur">
+              <p className="text-[10px] font-black uppercase tracking-[.2em] text-slate-500">Market context</p>
+              {niftyObj.price != null && niftyObj.change != null ? <>
+                <div className="mt-3 flex items-end justify-between gap-4"><div><p className="text-xs text-slate-400">NIFTY 50</p><p className="mt-1 text-3xl font-black tabular-nums">{niftyObj.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p></div><span className={`rounded-lg px-2.5 py-1 text-sm font-black ${niftyObj.change >= 0 ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>{niftyObj.change >= 0 ? '+' : ''}{niftyObj.change.toFixed(2)}%</span></div>
+                <p className="mt-4 border-t border-slate-800 pt-3 text-xs leading-5 text-slate-400">Use the index as context. Validate each stock on its own audit and chart.</p>
+              </> : <div className="mt-3"><p className="text-sm font-bold text-slate-300">Market feed unavailable</p><p className="mt-1 text-xs text-slate-500">You can still use saved research and portfolio tools.</p></div>}
+            </div>
           </div>
-        </div>
+        </section>
 
-        {/* ── Header ── */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-              Welcome{user?.name ? `, ${user.name.split(' ')[0]}` : ''}
-            </h1>
-            <p className="text-sm text-[var(--text-muted)] font-medium mt-1 flex items-center gap-2">
-              <span className={`w-1.5 h-1.5 rounded-full ${
-                tierColor === 'amber' ? 'bg-amber-400' : tierColor === 'blue' ? 'bg-blue-400' : 'bg-emerald-400'
-              }`} />
-              {tierLabel} Tier · {indices[0] ? `NIFTY ${indices[0].price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : 'Market Open'}
-            </p>
+        {/* ── Guided path ── */}
+        <section aria-labelledby="start-here-title">
+          <div className="mb-3 flex items-end justify-between gap-4"><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-[var(--signal-buy)]">Recommended path</p><h2 id="start-here-title" className="mt-1 text-lg font-black text-[var(--text-primary)]">Start here</h2></div><p className="hidden text-xs text-[var(--text-muted)] sm:block">Four steps from idea to review</p></div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {n:'01',title:'Find',desc:'Search the market and run the 100-point audit.',path:'/screener',icon:Search,tone:'emerald'},
+              {n:'02',title:'Understand',desc:'Read why the stock qualifies or fails.',path:'/alpha-hub',icon:Zap,tone:'cyan'},
+              {n:'03',title:'Validate',desc:'Check the trend, levels and price structure.',path:'/charts',icon:BarChart3,tone:'blue'},
+              {n:'04',title:'Track',desc:'Save the decision and monitor performance.',path:'/portfolio',icon:Briefcase,tone:'violet'},
+            ].map(step => <Link key={step.n} to={step.path} className={`app-path-card app-path-${step.tone} group rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-4 transition`}><div className="flex items-center justify-between"><span className="text-[10px] font-black tracking-[.18em] text-[var(--text-muted)]">STEP {step.n}</span><step.icon className="h-4 w-4 text-[var(--text-muted)] transition group-hover:scale-110"/></div><h3 className="mt-5 text-base font-black text-[var(--text-primary)]">{step.title}</h3><p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">{step.desc}</p><span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[var(--text-secondary)]">Open <ArrowRight className="h-3 w-3"/></span></Link>)}
           </div>
-          <Link
-            to="/screener"
-            className="hidden md:flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-caption px-5 py-3 rounded-xl transition-all shadow-lg shadow-blue-500/20"
-          >
-            <Search className="w-3.5 h-3.5" /> New Audit
-          </Link>
-        </div>
+        </section>
 
         {/* ── Stats Grid ── */}
+        <div className="flex items-end justify-between gap-4"><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-[var(--signal-buy)]">Your workspace</p><h2 className="mt-1 text-lg font-black text-[var(--text-primary)]">Account at a glance</h2></div><p className="hidden max-w-md text-right text-xs leading-5 text-[var(--text-muted)] md:block">Portfolio figures combine saved holdings and open journal positions.</p></div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <StatCard
             title="Portfolio Value"
@@ -435,7 +416,7 @@ const AppHome: React.FC = () => {
             value={buyZones.length}
             icon={Zap}
             color="blue"
-            subtitle="Buy zone stocks"
+            subtitle="Setup signals"
           />
           <StatCard
             title="Watchlist"
@@ -446,18 +427,37 @@ const AppHome: React.FC = () => {
           />
         </div>
 
-        {/* ── Two Column: Buy Zones + Portfolio ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* ── Two Column: Active Setups + Portfolio ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-          {/* ── Active Buy Zone Cards ── */}
+          {/* ── Active Setup Cards ── */}
           <div className="lg:col-span-2">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-caption text-[var(--text-primary)] uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" /> Active Buy Zones
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-black text-[var(--text-primary)] flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[var(--signal-buy)]" /> Stocks in active setup zones
+                <span className="text-[10px] text-[var(--text-muted)] font-normal ml-1">({filteredBuyZones.length})</span>
               </h2>
-              <Link to="/alpha-hub" className="text-xs font-bold text-blue-400 uppercase tracking-wider hover:text-blue-300 transition-colors flex items-center gap-1">
-                View All <ChevronRight className="w-3 h-3" />
-              </Link>
+              <div className="flex items-center gap-2">
+                {/* Date range toggle */}
+                <div className="flex bg-[var(--bg-tertiary)] rounded-lg p-0.5">
+                  {(['today', '7d', 'all'] as const).map((range) => (
+                    <button
+                      key={range}
+                      onClick={() => setDateRange(range)}
+                      className={`px-2.5 py-1 text-[10px] font-bold rounded-md transition-all ${
+                        dateRange === range
+                          ? 'bg-[var(--signal-buy)] text-white'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {range === 'today' ? 'Today' : range === '7d' ? '7D' : 'All'}
+                    </button>
+                  ))}
+                </div>
+                <Link to="/alpha-hub" className="text-caption text-[var(--signal-buy)] hover:opacity-80 transition-all flex items-center gap-1">
+                  Open Alpha Hub <ChevronRight className="w-3 h-3" />
+                </Link>
+              </div>
             </div>
             {loadingZones ? (
               <div className="grid grid-cols-2 gap-3">
@@ -469,49 +469,72 @@ const AppHome: React.FC = () => {
                   </div>
                 ))}
               </div>
-            ) : buyZones.length > 0 ? (
-              <div className="grid grid-cols-2 gap-3">
-                {buyZones.map((zone, i) => (
-                  <motion.button
-                    key={zone.symbol}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.05 }}
-                    whileHover={{ y: -2 }}
-                    onClick={() => navigate(`/analysis/${zone.symbol}`)}
-                    className="card p-4 text-left group cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-sm font-bold text-[var(--text-primary)] group-hover:text-emerald-400 transition-colors">{zone.symbol}</span>
-                      <span className="text-caption text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full uppercase tracking-wider">BUY</span>
+            ) : filteredBuyZones.length > 0 ? (
+              <div className="space-y-4">
+                {/* Group by strategy */}
+                {Object.entries(
+                  filteredBuyZones.reduce((acc, zone) => {
+                    const strat = zone.strategy || 'Other';
+                    if (!acc[strat]) acc[strat] = [];
+                    acc[strat].push(zone);
+                    return acc;
+                  }, {} as Record<string, typeof filteredBuyZones>)
+                ).map(([strategy, zones]) => (
+                  <div key={strategy}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <span className="text-[10px] font-bold text-blue-400 bg-blue-400/10 border border-blue-400/20 px-2 py-0.5 rounded-full uppercase tracking-wider">{strategy}</span>
+                      <span className="text-[10px] text-[var(--text-muted)]">{zones.length} stock{zones.length > 1 ? 's' : ''}</span>
+                      <div className="flex-1 h-px bg-[var(--border-primary)]" />
                     </div>
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs">
-                        <span className="text-[var(--text-muted)]">Entry</span>
-                        <span className="font-bold text-[var(--text-secondary)]">₹{zone.entryPrice.toLocaleString('en-IN')}</span>
-                      </div>
-                      <div className="flex justify-between text-xs">
-                        <span className="text-[var(--text-muted)]">Target</span>
-                        <span className="font-bold text-blue-400">₹{zone.target.toLocaleString('en-IN')}</span>
-                      </div>
-                      <div className="flex justify-between text-xs">
-                        <span className="text-[var(--text-muted)]">Gain</span>
-                        <span className="font-bold text-emerald-400">
-                          +{(((zone.target - zone.entryPrice) / zone.entryPrice) * 100).toFixed(1)}%
-                        </span>
-                      </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {zones.map((zone, i) => {
+                        const score = zone.auditScore || zone.score || 0;
+                        const scoreColor = score >= 70 ? 'text-emerald-400' : score >= 50 ? 'text-amber-400' : 'text-red-400';
+                        return (
+                          <motion.button
+                            key={zone.symbol}
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: i * 0.03 }}
+                            whileHover={{ y: -2 }}
+                            whileTap={{ scale: 0.98 }}
+                            onClick={() => navigate(`/analysis/${zone.symbol}`)}
+                            className="card p-3 text-left group cursor-pointer flex items-center gap-3 hover:border-[var(--signal-buy)]/30 transition-all"
+                          >
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1">
+                                <span className="text-xs font-black text-[var(--text-primary)] group-hover:text-[var(--signal-buy)] transition-colors truncate">{zone.symbol}</span>
+                                <span className="text-[9px] text-[var(--signal-buy)] bg-[var(--signal-buy)]/10 px-1.5 py-0.5 rounded font-bold">ACTIVE</span>
+                              </div>
+                              <div className="flex items-center gap-3 text-[10px]">
+                                <span className="text-[var(--text-muted)]">₹{zone.entryPrice.toLocaleString('en-IN')}</span>
+                                <span className={`font-bold ${scoreColor}`}>{score}</span>
+                                <span className="text-emerald-400">{zone.smartMoney?.toFixed(0)}%</span>
+                                {zone.entryTime && (
+                                  <span className="text-[var(--text-muted)]">{new Date(zone.entryTime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</span>
+                                )}
+                              </div>
+                            </div>
+                            <Link
+                              to={`/charts?symbol=${zone.symbol}&return=/`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="p-1.5 rounded-lg hover:bg-[var(--bg-tertiary)] text-[var(--text-muted)] hover:text-[var(--accent-blue)] transition-all flex-shrink-0"
+                              title="Open in Charts Terminal"
+                            >
+                              <BarChart3 className="w-3.5 h-3.5" />
+                            </Link>
+                          </motion.button>
+                        );
+                      })}
                     </div>
-                    <div className="mt-3 pt-2 border-t border-[var(--border-primary)]/40 flex items-center gap-1 text-label text-[var(--text-muted)]">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-400" /> {zone.strategy}
-                    </div>
-                  </motion.button>
+                  </div>
                 ))}
               </div>
             ) : (
               <div className="card p-6 text-center">
                 <Info className="w-5 h-5 text-[var(--text-muted)] mx-auto mb-2" />
-                <p className="text-xs font-semibold text-[var(--text-muted)]">No active buy zones right now</p>
-                <p className="text-xs text-[var(--text-muted)] mt-1">Check back after the next market scan</p>
+                <p className="text-xs font-semibold text-[var(--text-muted)]">No stocks meet the active-zone rules for this period</p>
+                <p className="text-xs text-[var(--text-muted)] mt-1">This is a valid result. Try 7D or All, or return after the next scan.</p>
               </div>
             )}
           </div>
@@ -520,22 +543,22 @@ const AppHome: React.FC = () => {
           <div className="space-y-6">
             {/* Allocation */}
             <div>
-              <h2 className="text-caption text-[var(--text-primary)] uppercase tracking-wider mb-4 flex items-center gap-1.5">
-                <PieChart className="w-3.5 h-3.5 text-blue-400" /> Portfolio
+              <h2 className="text-caption text-[var(--text-primary)] mb-3 flex items-center gap-1.5">
+                <PieChart className="w-3.5 h-3.5 text-[var(--signal-buy)]" /> Portfolio
               </h2>
               <div className="card p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Invested</span>
-                  <span className="text-sm font-bold text-[var(--text-primary)]">{portfolioSummary.totalInvested > 0 ? fmt(portfolioSummary.totalInvested) : '₹0'}</span>
+                  <span className="text-caption text-[var(--text-muted)]">Invested</span>
+                  <span className="text-sm font-bold text-[var(--text-primary)] tabular-nums">{portfolioSummary.totalInvested > 0 ? fmt(portfolioSummary.totalInvested) : '₹0'}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">Current</span>
-                  <span className="text-sm font-bold text-[var(--text-primary)]">{portfolioSummary.totalInvested > 0 ? fmt(portfolioSummary.totalCurrent) : '--'}</span>
+                  <span className="text-caption text-[var(--text-muted)]">Current</span>
+                  <span className="text-sm font-bold text-[var(--text-primary)] tabular-nums">{portfolioSummary.totalInvested > 0 ? fmt(portfolioSummary.totalCurrent) : '--'}</span>
                 </div>
-                <div className="flex items-center justify-between pt-2 border-t border-[var(--border-primary)]/40">
-                  <span className="text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider">P&L</span>
-                  <span className={`text-sm font-bold flex items-center gap-1 ${
-                    portfolioSummary.totalPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--border-primary)]">
+                  <span className="text-caption text-[var(--text-muted)]">P&L</span>
+                  <span className={`text-sm font-bold flex items-center gap-1 tabular-nums ${
+                    portfolioSummary.totalPnL >= 0 ? 'text-[var(--signal-buy)]' : 'text-[var(--signal-sell)]'
                   }`}>
                     {portfolioSummary.totalPnL >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
                     {portfolioSummary.totalInvested > 0 || portfolioSummary.realizedPnL !== 0
@@ -546,50 +569,50 @@ const AppHome: React.FC = () => {
                 <div className="text-xs text-[var(--text-muted)] font-medium space-y-0.5 pt-1">
                   <span className="flex justify-between">
                     <span>Unrealized</span>
-                    <span className={portfolioSummary.unrealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                    <span className={`tabular-nums ${portfolioSummary.unrealizedPnL >= 0 ? 'text-[var(--signal-buy)]' : 'text-[var(--signal-sell)]'}`}>
                       {portfolioSummary.totalInvested > 0 ? `${portfolioSummary.unrealizedPnL >= 0 ? '+' : '-'}${fmt(Math.abs(portfolioSummary.unrealizedPnL))}` : '--'}
                     </span>
                   </span>
                   <span className="flex justify-between">
                     <span>Realized</span>
-                    <span className={portfolioSummary.realizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                    <span className={`tabular-nums ${portfolioSummary.realizedPnL >= 0 ? 'text-[var(--signal-buy)]' : 'text-[var(--signal-sell)]'}`}>
                       {portfolioSummary.realizedPnL !== 0 ? `${portfolioSummary.realizedPnL >= 0 ? '+' : '-'}${fmt(Math.abs(portfolioSummary.realizedPnL))}` : '--'}
                     </span>
                   </span>
                 </div>
                 {portfolioSummary.totalInvested > 0 && (
                   <div className="pt-2">
-                    <div className="flex justify-between text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider mb-1.5">
+                    <div className="flex justify-between text-caption text-[var(--text-muted)] mb-1.5">
                       <span>Allocation</span>
                       <span>{portfolioCount} holdings</span>
                     </div>
                     <div className="h-2 rounded-full bg-[var(--bg-tertiary)] overflow-hidden flex">
                       <div
-                        className="h-full bg-gradient-to-r from-blue-500 to-blue-400 transition-all"
+                        className="h-full bg-[var(--signal-buy)] transition-all"
                         style={{ width: `${Math.max(portfolioSummary.curCapBreakdown.large, portfolioSummary.curCapBreakdown.large > 0 ? 4 : 0)}%` }}
                         title={`Large Cap ${portfolioSummary.curCapBreakdown.large.toFixed(0)}%`}
                       />
                       <div
-                        className="h-full bg-gradient-to-r from-amber-500 to-amber-400 transition-all"
+                        className="h-full bg-[var(--accent-amber)] transition-all"
                         style={{ width: `${Math.max(portfolioSummary.curCapBreakdown.mid, portfolioSummary.curCapBreakdown.mid > 0 ? 4 : 0)}%` }}
                         title={`Mid Cap ${portfolioSummary.curCapBreakdown.mid.toFixed(0)}%`}
                       />
                       <div
-                        className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all"
+                        className="h-full bg-[var(--accent-blue)] transition-all"
                         style={{ width: `${Math.max(portfolioSummary.curCapBreakdown.small, portfolioSummary.curCapBreakdown.small > 0 ? 4 : 0)}%` }}
                         title={`Small/Micro Cap ${portfolioSummary.curCapBreakdown.small.toFixed(0)}%`}
                       />
                     </div>
                     <div className="flex justify-between text-xs text-[var(--text-muted)] font-medium mt-1">
-                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-500" /> Large {portfolioSummary.curCapBreakdown.large.toFixed(0)}%</span>
-                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> Mid {portfolioSummary.curCapBreakdown.mid.toFixed(0)}%</span>
-                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Small {portfolioSummary.curCapBreakdown.small.toFixed(0)}%</span>
+                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-buy)]" /> Large {portfolioSummary.curCapBreakdown.large.toFixed(0)}%</span>
+                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-amber)]" /> Mid {portfolioSummary.curCapBreakdown.mid.toFixed(0)}%</span>
+                      <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-blue)]" /> Small {portfolioSummary.curCapBreakdown.small.toFixed(0)}%</span>
                     </div>
                   </div>
                 )}
                 <Link
                   to="/portfolio"
-                  className="flex items-center justify-center gap-1.5 w-full py-2.5 bg-blue-600/10 border border-blue-500/20 text-blue-400 rounded-lg text-caption hover:bg-blue-600/20 transition-all"
+                  className="flex items-center justify-center gap-1.5 w-full py-2.5 bg-[var(--signal-buy)]/10 border border-[var(--signal-buy)]/20 text-[var(--signal-buy)] rounded-lg text-caption hover:bg-[var(--signal-buy)]/20 transition-all"
                 >
                   View Wealth Desk <ArrowRight className="w-3 h-3" />
                 </Link>
@@ -598,7 +621,7 @@ const AppHome: React.FC = () => {
 
             {/* Recent Activity */}
             <div>
-              <h2 className="text-caption text-[var(--text-primary)] uppercase tracking-wider mb-4">Recent Activity</h2>
+              <h2 className="text-caption text-[var(--text-primary)] mb-3">Recent Activity</h2>
               <div className="space-y-2">
                 {(() => {
                   const openItems = watchlist.slice(0, 2).map((item) => {
@@ -625,15 +648,15 @@ const AppHome: React.FC = () => {
                       className="card py-2.5 px-3 cursor-pointer"
                     >
                       <div className="flex items-center gap-2 text-xs">
-                        <span className="text-sm font-bold text-[var(--text-primary)] group-hover:text-blue-400 transition-colors shrink-0">{item.symbol}</span>
+                        <span className="text-sm font-bold text-[var(--text-primary)] group-hover:text-[var(--signal-buy)] transition-colors shrink-0">{item.symbol}</span>
                         <span className={`font-semibold shrink-0 ${
-                          item.pct >= 5 ? 'text-emerald-400' :
-                          item.pct >= 0 ? 'text-blue-400' :
-                          'text-rose-400'
+                          item.pct >= 5 ? 'text-[var(--signal-buy)]' :
+                          item.pct >= 0 ? 'text-[var(--signal-buy)]' :
+                          'text-[var(--signal-sell)]'
                         }`}>
                           {item.pct >= 0 ? '+' : ''}{item.pct.toFixed(1)}%
                         </span>
-                        <span className={`font-bold ${item.type === 'closed' ? 'text-[var(--text-muted)]' : 'text-emerald-400'} shrink-0`}>
+                        <span className={`font-bold ${item.type === 'closed' ? 'text-[var(--text-muted)]' : 'text-[var(--signal-buy)]'} shrink-0`}>
                           {item.label}
                         </span>
                         <span className="text-[var(--text-muted)] font-medium truncate">
@@ -644,7 +667,7 @@ const AppHome: React.FC = () => {
                               ? ` · CMP ₹${stockPrices[item.symbol].toLocaleString('en-IN')}`
                               : ''}
                         </span>
-                        <span className={`font-semibold shrink-0 ml-auto ${item.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        <span className={`font-semibold shrink-0 ml-auto tabular-nums ${item.pnl >= 0 ? 'text-[var(--signal-buy)]' : 'text-[var(--signal-sell)]'}`}>
                           {item.pnl >= 0 ? '+' : '-'}{fmt(Math.abs(item.pnl))}
                         </span>
                       </div>
@@ -652,8 +675,8 @@ const AppHome: React.FC = () => {
                   )) : (
                     <div className="card p-4 text-center">
                       <p className="text-xs text-[var(--text-muted)] font-medium">No activity yet</p>
-                      <Link to="/screener" className="text-xs font-bold text-blue-400 mt-1 inline-block hover:text-blue-300 transition-colors">
-                        Start screening stocks →
+                      <Link to="/screener" className="text-xs font-bold text-[var(--signal-buy)] mt-1 inline-block hover:opacity-80 transition-all">
+                        Start screening stock →
                       </Link>
                     </div>
                   );
@@ -665,20 +688,24 @@ const AppHome: React.FC = () => {
 
         {/* ── Quick Actions ── */}
         <div>
-          <h2 className="text-caption text-[var(--text-primary)] uppercase tracking-wider mb-4">Quick Actions</h2>
+          <div className="mb-3"><p className="text-[10px] font-black uppercase tracking-[.2em] text-[var(--signal-buy)]">All tools</p><h2 className="mt-1 text-lg font-black text-[var(--text-primary)]">Choose a workspace</h2><p className="mt-1 text-xs text-[var(--text-muted)]">Each tool has one clear job in your research process.</p></div>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {quickLinks.map((link, i) => (
               <motion.button
                 key={i}
-                whileHover={{ y: -2 }}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.04 }}
+                whileHover={{ y: -3 }}
+                whileTap={{ scale: 0.97 }}
                 onClick={() => navigate(link.path)}
-                className="card p-4 text-left cursor-pointer"
+                className="card p-4 text-left cursor-pointer overflow-hidden relative group"
               >
-                <div className={`w-9 h-9 rounded-lg ${link.bg} ${link.border} flex items-center justify-center mb-3`}>
-                  <link.icon className={`w-4.5 h-4.5 ${link.iconCls}`} />
+                <div className={`w-9 h-9 rounded-xl ${link.bg} border ${link.border} flex items-center justify-center mb-3 group-hover:scale-110 transition-transform`}>
+                  <link.icon className={`w-4 h-4 ${link.iconCls}`} />
                 </div>
-                <div className="text-xs font-bold text-[var(--text-primary)] group-hover:text-blue-400 transition-colors">{link.label}</div>
-                <div className="text-xs text-[var(--text-muted)] font-medium mt-0.5">{link.desc}</div>
+                <div className="text-xs font-bold text-[var(--text-primary)] group-hover:text-[var(--signal-buy)] transition-colors leading-snug">{link.label}</div>
+                <div className="text-[10px] text-[var(--text-muted)] font-medium mt-0.5 leading-snug">{link.desc}</div>
               </motion.button>
             ))}
           </div>
@@ -689,18 +716,18 @@ const AppHome: React.FC = () => {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="p-6 rounded-2xl bg-gradient-to-r from-blue-600/10 via-purple-600/10 to-blue-600/10 border border-blue-500/20 flex items-center justify-between flex-wrap gap-4"
+            className="card p-6 flex items-center justify-between flex-wrap gap-4"
           >
             <div>
               <h3 className="text-base font-bold text-[var(--text-primary)] tracking-tight flex items-center gap-2">
-                <Star className="w-4 h-4 text-amber-400" />
+                <Star className="w-4 h-4 text-[var(--accent-amber)]" />
                 Unlock Alpha Tier
               </h3>
               <p className="text-xs text-[var(--text-muted)] font-medium mt-0.5">Get ABCD tranche entries, advanced strategies, and real-time alerts.</p>
             </div>
             <Link
               to="/license-desk"
-              className="inline-flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-caption px-5 py-3 rounded-xl transition-all shadow-lg shadow-blue-500/20 shrink-0"
+              className="flex items-center gap-2 bg-[var(--signal-buy)] hover:opacity-90 text-white text-caption px-5 py-3 rounded-xl transition-all shrink-0 font-bold"
             >
               Upgrade <ArrowRight className="w-3.5 h-3.5" />
             </Link>
@@ -711,7 +738,7 @@ const AppHome: React.FC = () => {
         <div className="md:hidden">
           <Link
             to="/screener"
-            className="flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-caption px-5 py-4 rounded-xl w-full shadow-lg shadow-blue-500/20"
+            className="flex items-center justify-center gap-2 bg-[var(--signal-buy)] hover:opacity-90 text-white text-caption px-5 py-4 rounded-xl w-full font-bold"
           >
             <Search className="w-4 h-4" /> New Audit
           </Link>

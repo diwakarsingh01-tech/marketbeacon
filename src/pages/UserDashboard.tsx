@@ -7,7 +7,7 @@ import {
   ShieldCheck, RefreshCw, Sparkles
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { safeJsonParse, getApiUrl, getAuthHeaders } from '../lib/api-utils';
+import { safeJsonParse, getApiUrl } from '../lib/api-utils';
 import UpgradeModal from '../components/modals/UpgradeModal';
 import SEO from '../components/SEO';
 import type { TradeRecord } from '../types';
@@ -41,7 +41,7 @@ const UserDashboard: React.FC = () => {
   const fetchTrades = useCallback(async () => {
     try {
       const res = await fetch(`${API_URL}/api/trades`, {
-        headers: { ...getAuthHeaders() }
+        credentials: 'include'
       });
       const d = await safeJsonParse(res);
       if (res.ok && !d?.error) {
@@ -287,7 +287,7 @@ const UserDashboard: React.FC = () => {
                           <div className="min-w-0">
                             <p className="text-sm font-bold text-[var(--text-primary)] tracking-tight">{trade.symbol}</p>
                             <p className="text-xs text-[var(--text-muted)] uppercase tracking-wider mt-0.5">
-                              {trade.status === 'OPEN' ? 'BUY' : 'BOOKED'} · {trade.quantity} shares · ₹{entryPrice?.toLocaleString()}
+                              {trade.status === 'OPEN' ? 'ENTRY' : 'BOOKED'} · {trade.quantity} shares · ₹{entryPrice?.toLocaleString()}
                             </p>
                           </div>
                         </div>

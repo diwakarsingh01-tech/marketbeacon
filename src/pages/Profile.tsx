@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import SEO from '../components/SEO';
 import { 
-  User, Mail, ShieldCheck, Trophy, Activity, Settings, Key, ExternalLink,
+  User, Mail, ShieldCheck, Trophy, Activity, Key,
   Wallet, Clock, Briefcase, ChevronRight, Target, LogOut, RefreshCw, Phone,
   X, CheckCircle2, Smartphone, AlertTriangle
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { safeJsonParse, getApiUrl, getAuthHeaders } from '../lib/api-utils';
+import Breadcrumbs from '../components/ui/Breadcrumbs';
+import { safeJsonParse, getApiUrl } from '../lib/api-utils';
 
 const API_URL = getApiUrl();
 
@@ -26,10 +28,7 @@ const ProfilePage: React.FC = () => {
   const { logout } = useAuth();
   const [profileData, setProfileData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-
-  const [dataDensity, setDataDensity] = useState(() => localStorage.getItem('mb_data_density') !== 'off');
-  const [defaultObjective, setDefaultObjective] = useState(() => localStorage.getItem('mb_default_obj') || '25.0%');
-  const [globalCurrency, setGlobalCurrency] = useState(() => localStorage.getItem('mb_currency') || 'INR (₹)');
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [pwCurrent, setPwCurrent] = useState('');
@@ -48,30 +47,31 @@ const ProfilePage: React.FC = () => {
   const [twoFaLoading, setTwoFaLoading] = useState(false);
 
   const fetchProfile = useCallback(async () => {
+    setFetchError(null);
     try {
       const res = await fetch(`${API_URL}/api/user/profile`, {
-        headers: { ...getAuthHeaders() }
+        credentials: 'include'
       });
       const data = await safeJsonParse(res);
       if (res.status === 401 || res.status === 403 || data?.error === 'Invalid token.' || data?.error === 'Access denied.') {
         window.location.href = '/login';
         return;
       }
-      if (res.ok && !data.error) setProfileData(data);
+      if (res.ok && !data.error) {
+        setProfileData(data);
+      } else {
+        setFetchError(data?.error || 'Failed to load profile data');
+        console.error('Profile fetch error response:', data);
+      }
     } catch (e) {
       console.error('Profile fetch error:', e);
+      setFetchError('Network error while fetching profile');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => { fetchProfile(); }, [fetchProfile]);
-
-  const handleToggleDensity = () => {
-    const next = !dataDensity;
-    setDataDensity(next);
-    localStorage.setItem('mb_data_density', next ? 'on' : 'off');
-  };
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,7 +83,8 @@ const ProfilePage: React.FC = () => {
     try {
       const res = await fetch(`${API_URL}/api/user/password`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ currentPassword: pwCurrent, newPassword: pwNew })
       });
       const data = await safeJsonParse(res);
@@ -101,7 +102,7 @@ const ProfilePage: React.FC = () => {
     try {
       const res = await fetch(`${API_URL}/api/user/2fa/setup`, {
         method: 'POST',
-        headers: { ...getAuthHeaders() }
+        credentials: 'include'
       });
       const data = await safeJsonParse(res);
       if (!res.ok || data.error) { setTwoFaError(data.error || 'Setup failed'); return; }
@@ -119,11 +120,13 @@ const ProfilePage: React.FC = () => {
     try {
       const res = await fetch(`${API_URL}/api/user/2fa/verify`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ token: twoFaToken })
       });
       const data = await safeJsonParse(res);
       if (!res.ok || data.error) { setTwoFaError(data.error || 'Verification failed'); return; }
+      if (data.token) localStorage.setItem('mb_token', data.token);
       setProfileData((prev: any) => ({ ...prev, 'twofa_enabled': 1 }));
       setShow2faModal(false);
       setTwoFaStep('start');
@@ -137,7 +140,7 @@ const ProfilePage: React.FC = () => {
     try {
       const res = await fetch(`${API_URL}/api/user/2fa/disable`, {
         method: 'POST',
-        headers: { ...getAuthHeaders() }
+        credentials: 'include'
       });
       const data = await safeJsonParse(res);
       if (!res.ok || data.error) { setTwoFaError(data.error || 'Disable failed'); return; }
@@ -159,7 +162,13 @@ const ProfilePage: React.FC = () => {
        <ShieldCheck className="h-12 w-12 text-[var(--text-tertiary)]" />
        <h2 className="text-xl font-bold text-[var(--text-primary)] uppercase italic">Profile Unavailable</h2>
        <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Please try logging in again</p>
-       <button onClick={logout} className="px-8 py-3 bg-[var(--bg-tertiary)] text-[var(--text-primary)] rounded-xl text-caption border border-[var(--border-primary)]">Logout</button>
+       {fetchError && (
+         <p className="text-xs font-bold text-rose-400 uppercase tracking-wider max-w-md text-center">{fetchError}</p>
+       )}
+       <div className="flex space-x-3">
+         <button onClick={fetchProfile} className="px-8 py-3 bg-[var(--bg-tertiary)] text-[var(--text-primary)] rounded-xl text-caption border border-[var(--border-primary)]">Retry</button>
+         <button onClick={logout} className="px-8 py-3 bg-[var(--bg-tertiary)] text-[var(--text-primary)] rounded-xl text-caption border border-[var(--border-primary)]">Logout</button>
+       </div>
     </div>
   );
 
@@ -168,13 +177,15 @@ const ProfilePage: React.FC = () => {
   const tierInfo = TIER_COLORS[tier] || TIER_COLORS.free;
   const tierLabel = TIER_LABELS[tier] || 'Free Explorer';
   const twoFaEnabled = !!(profileData as any)['twofa_enabled'];
+  const isGoogleAccount = profileData.auth_provider === 'google';
 
   return (
     <>
-      <SEO title="Profile" description="Manage your MarketBeacon Pro account, API keys, and preferences." url="/profile" noindex />
-      <div className="flex-1 flex flex-col min-h-0 py-6 md:py-8 px-4 md:px-8 lg:px-10 space-y-6 md:space-y-8 overflow-y-auto font-sans bg-[var(--bg-primary)]">
+      <SEO title="Profile" description="Review your MarketBeacon Pro account, membership, activity, and security settings." url="/profile" noindex />
+      <div className="flex-1 flex flex-col min-h-0 py-6 md:py-8 px-4 md:px-8 lg:px-10 space-y-6 md:space-y-8 overflow-y-auto pb-24 md:pb-0 font-sans bg-[var(--bg-primary)]">
+      <Breadcrumbs items={[{ label: 'Account' }, { label: 'Profile' }]} />
       
-      <div className="flex flex-col md:flex-row items-center justify-between gap-8 border-b border-[var(--border-primary)] pb-10">
+      <div className="flex flex-col md:flex-row items-center justify-between gap-8 rounded-3xl border border-[var(--border-primary)] bg-gradient-to-br from-blue-500/10 via-[var(--bg-secondary)] to-emerald-500/5 p-6 md:p-8">
         <div className="flex flex-col sm:flex-row items-center gap-6 sm:space-x-8 text-center sm:text-left">
            <div className="relative group">
               <div className="w-20 h-20 md:w-24 md:h-24 bg-blue-600 rounded-[1.5rem] md:rounded-[2rem] flex items-center justify-center text-white shadow-2xl shadow-blue-500/20 group-hover:scale-105 transition-transform duration-500">
@@ -186,12 +197,12 @@ const ProfilePage: React.FC = () => {
            </div>
            <div className="space-y-1">
               <div className="flex flex-col sm:flex-row items-center gap-2 sm:space-x-3">
-                 <h1 className="text-3xl md:text-4xl font-bold text-[var(--text-primary)] tracking-tighter uppercase italic">{profileData.name}</h1>
+                 <h1 className="text-3xl md:text-4xl font-black text-[var(--text-primary)] tracking-tight">{profileData.name}</h1>
                  <span className={`px-3 py-1 text-caption rounded-lg shadow-lg ${tierInfo.badge}`}>{tierLabel}</span>
               </div>
               <p className="text-xs md:text-sm font-bold text-[var(--text-secondary)] uppercase tracking-wider flex items-center space-x-2">
                  <Clock className="h-3 w-3" />
-                 <span>Member Since: {new Date(profileData.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span>
+                 <span>Member since {new Date(profileData.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span>
               </p>
            </div>
         </div>
@@ -201,7 +212,7 @@ const ProfilePage: React.FC = () => {
            </button>
            <button onClick={logout} className="flex-1 md:flex-none px-6 md:px-8 py-3 md:py-4 bg-[var(--bg-tertiary)] text-[var(--text-primary)] rounded-xl md:rounded-2xl text-caption flex items-center justify-center space-x-3 shadow-xl border border-[var(--border-primary)] hover:bg-[var(--bg-secondary)] transition-all">
               <LogOut className="h-4 w-4" />
-              <span>Terminate Session</span>
+              <span>Sign out</span>
            </button>
         </div>
       </div>
@@ -210,7 +221,7 @@ const ProfilePage: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
          <div className="bg-[var(--bg-secondary)] rounded-[2rem] p-6 md:p-8 border border-[var(--border-primary)] shadow-sm relative overflow-hidden group">
             <Activity className="absolute right-6 top-6 h-5 w-5 md:h-6 md:w-6 text-[var(--text-tertiary)] group-hover:text-blue-500 transition-colors" />
-            <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-1">Lifetime Trades</p>
+            <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-1">Journal records</p>
             <h3 className="text-2xl md:text-3xl font-bold text-[var(--text-primary)]">{profileData.stats.totalTrades}</h3>
             <div className="mt-4 h-1.5 w-full bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
                <div className="h-full bg-blue-600 rounded-full transition-all duration-700" style={{ width: `${Math.min(winRate, 100)}%` }} />
@@ -223,10 +234,10 @@ const ProfilePage: React.FC = () => {
             <h3 className={`text-2xl md:text-3xl font-bold ${profileData.stats.totalRealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                {profileData.stats.totalRealizedPnL >= 0 ? '+' : '-'}₹{Math.abs(profileData.stats.totalRealizedPnL).toLocaleString()}
             </h3>
-            <span className="text-xs font-bold text-[var(--text-secondary)] uppercase mt-2 block tracking-wider">Net Career Gain</span>
+            <span className="text-xs font-bold text-[var(--text-secondary)] uppercase mt-2 block tracking-wider">Realized from closed positions</span>
          </div>
          <div className="bg-[var(--bg-secondary)] rounded-[2rem] p-6 md:p-8 border border-[var(--border-primary)] shadow-sm">
-            <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-1">Active Exposure</p>
+            <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-1">Open positions</p>
             <h3 className="text-2xl md:text-3xl font-bold text-[var(--text-primary)]">{profileData.stats.openTrades}</h3>
             <p className="text-xs font-bold text-blue-400 uppercase mt-2 tracking-wider flex items-center">
                <Briefcase className="h-2.5 w-2.5 mr-1" />
@@ -235,7 +246,7 @@ const ProfilePage: React.FC = () => {
          </div>
          <div className="bg-[var(--bg-secondary)] rounded-[2rem] p-6 md:p-8 border border-[var(--border-primary)] shadow-sm relative overflow-hidden">
             <Trophy className="absolute right-6 top-6 h-6 w-6 opacity-20 text-[var(--text-tertiary)]" />
-            <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-1">Research Accuracy</p>
+            <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-1">Profitable records</p>
             <h3 className={`text-2xl md:text-3xl font-bold ${winRate >= 50 ? 'text-emerald-400' : 'text-amber-400'}`}>{winRate}%</h3>
             <p className="text-xs font-bold text-[var(--text-tertiary)] uppercase mt-2 italic">{profileData.stats.winningTrades} of {profileData.stats.closedTrades} closed trades profitable</p>
          </div>
@@ -246,57 +257,20 @@ const ProfilePage: React.FC = () => {
          <div className="lg:col-span-7 space-y-8">
             <section className="bg-[var(--bg-secondary)] rounded-[2.5rem] border border-[var(--border-primary)] shadow-sm p-10">
 <h2 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-[0.2em] mb-8 flex items-center space-x-3">
-                  <Settings className="h-4 w-4 text-blue-400" />
-                  <span>Terminal Preferences</span>
-                </h2>
-               <div className="space-y-8">
-                  <div className="flex items-center justify-between py-4 border-b border-[var(--border-primary)]">
-                     <div className="space-y-1">
-                        <p className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-tight">Data Density</p>
-                        <p className="text-xs font-bold text-[var(--text-secondary)] uppercase">Optimize workspace for professional screen size</p>
-                     </div>
-                     <div onClick={handleToggleDensity} className={`w-12 h-6 rounded-full p-1 flex items-center cursor-pointer transition-all ${dataDensity ? 'bg-blue-600 justify-end' : 'bg-[var(--bg-tertiary)] justify-start border border-[var(--border-primary)]'}`}>
-                        <div className="w-4 h-4 bg-white rounded-full shadow-sm transition-all" />
-                     </div>
-                  </div>
-                  <div className="flex items-center justify-between py-4 border-b border-[var(--border-primary)]">
-                     <div className="space-y-1">
-                        <p className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-tight">Default Objective %</p>
-                        <p className="text-xs font-bold text-[var(--text-secondary)] uppercase">Automatic profit objective for new research</p>
-                     </div>
-                     <select value={defaultObjective} onChange={(e) => { setDefaultObjective(e.target.value); localStorage.setItem('mb_default_obj', e.target.value); }} className="bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-xl px-4 py-2 text-xs font-bold text-[var(--text-primary)] focus:ring-1 focus:ring-blue-500/20 appearance-none cursor-pointer">
-                        <option>25.0%</option>
-                        <option>30.0%</option>
-                        <option>50.0%</option>
-                     </select>
-                  </div>
-                  <div className="flex items-center justify-between py-4 border-b border-[var(--border-primary)]">
-                     <div className="space-y-1">
-                        <p className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-tight">Global Currency</p>
-                        <p className="text-xs font-bold text-[var(--text-secondary)] uppercase">Set base denomination for all ledgers</p>
-                     </div>
-                     <select value={globalCurrency} onChange={(e) => { setGlobalCurrency(e.target.value); localStorage.setItem('mb_currency', e.target.value); }} className="bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-xl px-4 py-2 text-xs font-bold text-[var(--text-primary)] focus:ring-1 focus:ring-blue-500/20 appearance-none cursor-pointer">
-                        <option>INR (₹)</option>
-                        <option>USD ($)</option>
-                        <option>EUR (€)</option>
-                     </select>
-                  </div>
-               </div>
-            </section>
-
-            <section className="bg-[var(--bg-secondary)] rounded-[2.5rem] border border-[var(--border-primary)] shadow-sm p-10">
-<h2 className="text-sm font-bold text-[var(--text-primary)] uppercase tracking-[0.2em] mb-8 flex items-center space-x-3">
                   <Key className="h-4 w-4 text-blue-400" />
-                  <span>Security Protocol</span>
+                  <span>Sign-in & security</span>
                 </h2>
                <div className="space-y-4">
+                  {isGoogleAccount && <div className="rounded-2xl border border-blue-500/20 bg-blue-500/10 p-5"><p className="text-sm font-bold text-blue-300">Google sign-in</p><p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">Your password is managed by Google. You can add authenticator verification below.</p></div>}
+                  {!isGoogleAccount && (
                   <button onClick={() => { setPwError(''); setPwSuccess(''); setPwCurrent(''); setPwNew(''); setPwConfirm(''); setShowPasswordModal(true); }} className="w-full flex items-center justify-between p-5 bg-[var(--bg-tertiary)] rounded-2xl hover:bg-[var(--bg-secondary)] transition-all group border border-[var(--border-primary)]">
-                     <span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Update Master Password</span>
+                     <span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Change password</span>
                      <ChevronRight className="h-4 w-4 text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)] transition-colors" />
                   </button>
+                  )}
                   <button onClick={() => { setTwoFaError(''); setTwoFaStep(twoFaEnabled ? 'disable' : 'start'); setShow2faModal(true); }} className="w-full flex items-center justify-between p-5 bg-[var(--bg-tertiary)] rounded-2xl hover:bg-[var(--bg-secondary)] transition-all group border border-[var(--border-primary)]">
                      <div className="flex items-center space-x-3">
-                        <span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Two-Factor Auth (2FA)</span>
+                        <span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Authenticator verification</span>
                         {twoFaEnabled ? (
                           <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-400 text-xs font-bold rounded uppercase border border-emerald-500/20">Active</span>
                         ) : (
@@ -312,8 +286,8 @@ const ProfilePage: React.FC = () => {
          <div className="lg:col-span-5 space-y-8">
             <div className="bg-[var(--bg-secondary)] rounded-[2.5rem] p-10 text-[var(--text-primary)] space-y-8 shadow-2xl border border-[var(--border-primary)] relative overflow-hidden">
                <div className="space-y-1">
-                  <h3 className="text-xl font-bold uppercase tracking-wider italic">Identity Metadata</h3>
-                  <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Encrypted Account Details</p>
+                  <h3 className="text-xl font-black">Account details</h3>
+                  <p className="text-xs font-bold text-[var(--text-secondary)]">Your verified identity and membership</p>
                </div>
                <div className="space-y-6">
                   {profileData.email && (
@@ -335,11 +309,11 @@ const ProfilePage: React.FC = () => {
                     </div>
                   )}
                   <div className="space-y-1">
-                     <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-[0.2em]">Account UID</p>
-                     <p className="text-sm font-mono font-bold text-[var(--text-tertiary)]">MB-TERM-{profileData.id.toString().padStart(4, '0')}</p>
+                     <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-[0.2em]">Account ID</p>
+                     <p className="text-sm font-mono font-bold text-[var(--text-tertiary)]">MB-{profileData.id.toString().padStart(4, '0')}</p>
                   </div>
                   <div className="space-y-1">
-                     <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-[0.2em]">Deployment Tier</p>
+                     <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-[0.2em]">Membership</p>
                      <p className={`text-sm font-bold uppercase italic ${tier === 'pro' ? 'text-amber-400' : tier === 'alpha' ? 'text-purple-400' : 'text-[var(--text-secondary)]'}`}>{tierLabel}</p>
                   </div>
                </div>
@@ -351,14 +325,12 @@ const ProfilePage: React.FC = () => {
                         Operational
                      </span>
                   </div>
-                  <button className="p-3 bg-[var(--bg-tertiary)] rounded-xl hover:bg-[var(--bg-secondary)] transition-all border border-[var(--border-primary)]">
-                     <ExternalLink className="h-4 w-4 text-blue-400" />
-                  </button>
+                  <Link to="/license-desk" className="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-tertiary)] px-4 py-2 text-xs font-bold text-blue-400 hover:text-blue-300">Manage plan</Link>
                </div>
             </div>
 
             <div className="bg-[var(--bg-secondary)] rounded-[2.5rem] border border-[var(--border-primary)] shadow-sm p-10">
-               <h3 className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-6">Subscription Node</h3>
+               <h3 className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-6">Current membership</h3>
                <div className={`p-6 rounded-3xl border flex items-center justify-between ${tier === 'pro' ? 'bg-amber-500/10 border-amber-500/20' : tier === 'alpha' ? 'bg-purple-500/10 border-purple-500/20' : 'bg-[var(--bg-tertiary)] border-[var(--border-primary)]'}`}>
                   <div className="space-y-1">
                      <p className={`text-xs font-bold uppercase tracking-tight ${tier === 'pro' ? 'text-amber-300' : tier === 'alpha' ? 'text-purple-300' : 'text-[var(--text-secondary)]'}`}>{tierLabel}</p>
@@ -370,9 +342,9 @@ const ProfilePage: React.FC = () => {
          </div>
       </div>
 
-      <footer className="py-8 border-t border-[var(--border-primary)] opacity-40 flex items-center justify-between shrink-0">
-         <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">MarketBeacon Terminal v4.5-PRO • Privacy Guard Active</p>
-         <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-[0.2em]">Global Security Hash: 0X4F-TERM-SEC</p>
+      <footer className="py-8 border-t border-[var(--border-primary)] flex flex-col sm:flex-row gap-3 items-center justify-between shrink-0">
+         <p className="text-xs font-bold text-[var(--text-secondary)]">Your account information is protected and never displayed publicly.</p>
+         <Link to="/privacy-policy" className="text-xs font-bold text-blue-400 hover:text-blue-300">Privacy policy</Link>
       </footer>
 
       {/* Password Change Modal */}
@@ -382,7 +354,7 @@ const ProfilePage: React.FC = () => {
             <div className="flex items-center justify-between border-b border-[var(--border-primary)] pb-4 mb-6">
               <div className="space-y-1">
                 <h3 className="text-xl font-bold text-[var(--text-primary)] uppercase italic leading-none">Update Password</h3>
-                <p className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider mt-1">Master Credential</p>
+                <p className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider mt-1">Account security</p>
               </div>
               <button onClick={() => setShowPasswordModal(false)} className="p-2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] rounded-full transition-all"><X className="h-5 w-5" /></button>
             </div>

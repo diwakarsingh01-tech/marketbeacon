@@ -5,26 +5,16 @@ import {
   Search,
   BookOpen,
   Zap,
-  ShieldCheck,
   Settings,
-  GraduationCap,
   LayoutDashboard,
   HelpCircle,
-  ArrowRight,
-  Menu,
   X,
   GitBranch,
-  Database,
   BarChart3,
-  Bot,
   Users,
   Key,
-  Globe,
   Code2,
-  Layers,
-  Compass,
   FileText,
-  Video,
   ExternalLink,
 } from 'lucide-react';
 
@@ -177,7 +167,7 @@ export const DocSidebar: React.FC<DocSidebarProps> = ({ isOpen, onClose }) => {
   }, [location.pathname]);
 
   return (
-    <>
+    <div className="contents">
       {/* Mobile Overlay */}
       {isOpen && (
         <div 
@@ -209,15 +199,13 @@ export const DocSidebar: React.FC<DocSidebarProps> = ({ isOpen, onClose }) => {
             </span>
           </Link>
           
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onClose}
-              className="lg:hidden p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition-all"
-              aria-label="Close sidebar"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
+          <button
+            onClick={onClose}
+            className="lg:hidden p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition-all"
+            aria-label="Close sidebar"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
 
         {/* Search */}
@@ -226,14 +214,14 @@ export const DocSidebar: React.FC<DocSidebarProps> = ({ isOpen, onClose }) => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-tertiary)]" />
             <input
               type="search"
-              placeholder="Search docs... (\u2318K)"
+              placeholder="Search docs... (⌘K)"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] py-2.5 pl-10 pr-4 rounded-xl text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] outline-none focus:ring-2 focus:ring-[var(--accent-amber)]/20 focus:border-[var(--accent-amber)] transition-all"
               aria-label="Search documentation"
             />
             <kbd className="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-tertiary)] bg-[var(--bg-tertiary)] rounded">
-              <span className="kbd-key">\u2318</span>K
+              <span className="kbd-key">⌘</span>K
             </kbd>
           </div>
         </div>
@@ -373,6 +361,6 @@ export const DocSidebar: React.FC<DocSidebarProps> = ({ isOpen, onClose }) => {
           </div>
         </div>
       </aside>
-    </>
+      </div>
   );
 };

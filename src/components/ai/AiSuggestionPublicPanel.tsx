@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { Bot, Sparkles, Loader2, AlertTriangle, CheckCircle2, XCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { getApiUrl, safeJsonParse, getAuthHeaders } from '../../lib/api-utils';
+import { getApiUrl, safeJsonParse } from '../../lib/api-utils';
 
 const API_URL = getApiUrl();
 
 interface Props {
   symbol: string;
+  basket?: string;
 }
 
-const AiSuggestionPublicPanel: React.FC<Props> = ({ symbol }) => {
+const AiSuggestionPublicPanel: React.FC<Props> = ({ symbol, basket }) => {
   const [analysis, setAnalysis] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -21,8 +22,9 @@ const AiSuggestionPublicPanel: React.FC<Props> = ({ symbol }) => {
     try {
       const res = await fetch(`${API_URL}/api/ai/analyze-stock`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ symbol })
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ symbol, basket })
       });
       const data = await safeJsonParse(res);
       if (data?.error) {

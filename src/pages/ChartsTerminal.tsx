@@ -1,10 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { createChart, ColorType, CandlestickSeries, LineSeries, HistogramSeries, createSeriesMarkers } from 'lightweight-charts';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import { 
-  TrendingUp, 
-  TrendingDown, 
   Search, 
   Download, 
   Activity, 
@@ -14,23 +12,25 @@ import {
   RefreshCw,
   Sparkles,
   ArrowUpRight,
+  ArrowLeft,
   Layers,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  BarChart3
 } from 'lucide-react';
 import { safeJsonParse, getApiUrl } from '../lib/api-utils';
 import type { HistoryQuote, FundamentalData, ABCDNode } from '../types';
-import { BASKETS } from '../data/stocks';
+import { BASKETS, STRATEGIES } from '../data/stocks';
+import { InfoTooltip } from '../components/ui/InfoTooltip';
+import DataFreshnessBadge from '../components/ui/DataFreshnessBadge';
+import Breadcrumbs from '../components/ui/Breadcrumbs';
+import { FUNDA_INFO_MAP } from '../data/fundaInfo';
+import TierGate from '../components/gates/TierGate';
+import { BuyTriggerButton } from '../components/modals/BuyStockModal';
 
 const API_URL = getApiUrl();
 
-interface IndexResult {
-  name: string;
-  price: number;
-  ath: number;
-  openPrice: number;
-  change: number;
-}
+
 
 interface StockSearchResult {
   symbol: string;
@@ -40,6 +40,7 @@ interface StockSearchResult {
   peMedians: {
     pe3Y?: number;
     pe5Y?: number;
+    pe10Y?: number;
   };
 }
 
@@ -49,18 +50,32 @@ const STRATEGY_NAMES: Record<string, string> = {
   'BOLLINGER': 'Bollinger Band',
   '52W_HIGH_LOW': '52-Week High/Low',
   'CUP_HANDLE_ABCD': 'Cup & Handle + ABCD',
-  'RHS_ABCD': 'Reverse H&S + ABCD',
   'SMA_BCD': 'SMA + BCD',
   'SR_STRATEGY': 'Support & Resistance (S&R)',
   'SIXTY_SEVEN_FUNDA': 'Institutional Reset (67%)',
-  'TWENTY_RALLY_RETEST': 'Velocity Retest (20%)'
+  'TWENTY_RALLY_RETEST': 'Velocity Retest (20%)',
+  'SHORT_TERM_ABCD': 'Short Term Investing (ABCD)'
 };
 
 import { useTheme } from '../context/ThemeContext';
 import { ConfidenceGauge } from '../components/ui/ConfidenceGauge';
+import { useWakeLock } from '../hooks/useWakeLock';
 
 const ChartsTerminal: React.FC = () => {
-  const [symbol, setSymbol] = useState<string>('RELIANCE');
+  return (
+    <TierGate requiredTier="pro">
+      <ChartsTerminalContent />
+    </TierGate>
+  );
+};
+
+const ChartsTerminalContent: React.FC = () => {
+  useWakeLock();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const initialSymbol = searchParams.get('symbol') || 'RELIANCE';
+  const returnPath = searchParams.get('return') || '/';
+  const [symbol, setSymbol] = useState<string>(initialSymbol);
   const [selectedBasket, setSelectedBasket] = useState<string>('Elite Basket');
   const { theme } = useTheme();
   const [chartType, setChartType] = useState<'candles' | 'line'>('candles');
@@ -68,7 +83,6 @@ const ChartsTerminal: React.FC = () => {
   // Data States
   const [historyData, setHistoryData] = useState<HistoryQuote[]>([]);
   const [fundamentals, setFundamentals] = useState<FundamentalData | null>(null);
-  const [indices, setIndices] = useState<IndexResult[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [chartLoading, setChartLoading] = useState<boolean>(true);
   
@@ -90,6 +104,7 @@ const ChartsTerminal: React.FC = () => {
   const [showVolume, setShowVolume] = useState<boolean>(true);
   const [showSr, setShowSr] = useState<boolean>(true);
   const [showPatterns, setShowPatterns] = useState<boolean>(true);
+  const [showAllStrategies, setShowAllStrategies] = useState<boolean>(false);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -107,7 +122,7 @@ const ChartsTerminal: React.FC = () => {
     const foundBasket = Object.keys(BASKETS).find(basketKey => 
       (BASKETS[basketKey] || []).includes(symbol)
     );
-    if (foundBasket && ['Elite Basket', 'Quality Basket', 'Growth Basket'].includes(foundBasket)) {
+    if (foundBasket && ['Elite Basket', 'Quality Basket', 'Growth Basket', 'Fallen Value Basket'].includes(foundBasket)) {
       setSelectedBasket(foundBasket);
     }
   }, [symbol]);
@@ -119,25 +134,6 @@ const ChartsTerminal: React.FC = () => {
       setSymbol(stocksInBasket[0]);
     }
   };
-
-  // Fetch Market Indices (Ticker Bar)
-  const fetchIndices = async () => {
-    try {
-      const response = await fetch(`${API_URL}/api/market-indices`);
-      const data = await safeJsonParse(response);
-      if (response.ok && data.results) {
-        setIndices(data.results);
-      }
-    } catch (e) {
-      console.error('Failed to fetch indices', e);
-    }
-  };
-
-  useEffect(() => {
-    fetchIndices();
-    const interval = setInterval(fetchIndices, 30000); // refresh indices every 30s
-    return () => clearInterval(interval);
-  }, []);
 
   // Handle autocomplete search
   useEffect(() => {
@@ -168,16 +164,19 @@ const ChartsTerminal: React.FC = () => {
       const fundData = await safeJsonParse(fundRes);
       if (fundRes.ok && !fundData.error) {
         setFundamentals(fundData);
-        // Auto-select first active buy-zone strategy
+        // Auto-select first active setup strategy
         if (fundData.strategies) {
+          // Auto-select the live buy-zone strategy regardless of basket: the backend now
+          // evaluates every strategy through the fundamental gate (basket = 'ALL'), so basket
+          // membership is a display/priority concern, never a signal blocker.
           const buyZoneStrat = Object.keys(fundData.strategies).find(
             k => fundData.strategies[k].isBuyZone
           );
           if (buyZoneStrat) {
             setActiveStrategyId(buyZoneStrat);
           } else {
-            // Fallback to first available strategy
-            const firstStrat = Object.keys(fundData.strategies)[0];
+            // Fallback to the first strategy that produced a signal for this stock
+            const firstStrat = Object.keys(fundData.strategies).find(k => fundData.strategies[k]);
             setActiveStrategyId(firstStrat || null);
           }
         }
@@ -215,7 +214,7 @@ const ChartsTerminal: React.FC = () => {
     }
 
     const containerWidth = chartContainerRef.current.clientWidth;
-    const containerHeight = 520;
+    const containerHeight = Math.min(520, typeof window !== 'undefined' && window.innerWidth < 768 ? Math.floor(window.innerHeight * 0.45) : 520);
 
     const isDark = true;
     
@@ -356,6 +355,34 @@ const ChartsTerminal: React.FC = () => {
       if (strat && typeof strat === 'object') {
         const isDark = true;
         
+        // Auto-scale price scale so Target and Entry lines are visible without squishing candles
+        const targetVal = strat.target ? Number(strat.target) : null;
+        const entryVal = strat.entryPrice ? Number(strat.entryPrice) : null;
+        if (targetVal || entryVal) {
+          mainSeries.applyOptions({
+            autoscaleInfoProvider: (original: any) => {
+              const res = original();
+              if (res && res.priceRange) {
+                let min = res.priceRange.minValue;
+                let max = res.priceRange.maxValue;
+                if (entryVal && entryVal > 0) min = Math.min(min, entryVal * 0.96);
+                // Cap max expansion to 35% above visible max price so candles maintain natural height
+                if (targetVal && targetVal > 0) {
+                  const cappedTarget = Math.min(res.priceRange.maxValue * 1.35, targetVal * 1.04);
+                  max = Math.max(max, cappedTarget);
+                }
+                return {
+                  priceRange: {
+                    minValue: min,
+                    maxValue: max,
+                  },
+                };
+              }
+              return res;
+            },
+          });
+        }
+
         // 1. Entry Price Line
         if (strat.entryPrice) {
           mainSeries.createPriceLine({
@@ -364,11 +391,11 @@ const ChartsTerminal: React.FC = () => {
             lineWidth: 2,
             lineStyle: 2, // dashed
             axisLabelVisible: true,
-            title: `ENTRY (Tranche ${strat.tranche || ''}): ₹${strat.entryPrice}`,
+            title: `Tranche ${strat.tranche || 'A'}: ₹${strat.entryPrice}`,
           });
         }
         
-        // 2. Target Price Line
+        // 2. Target Price Line (Model Ref)
         if (strat.target) {
           mainSeries.createPriceLine({
             price: Number(strat.target),
@@ -376,7 +403,7 @@ const ChartsTerminal: React.FC = () => {
             lineWidth: 2,
             lineStyle: 2, // dashed
             axisLabelVisible: true,
-            title: `TARGET: ₹${strat.target}`,
+            title: `Target / Model Ref: ₹${strat.target}`,
           });
         }
 
@@ -399,7 +426,7 @@ const ChartsTerminal: React.FC = () => {
           });
         }
 
-        // 5. Shaded Accumulation Buy-Zone Band
+        // 5. Shaded Accumulation Setup Zone
         if (strat.entryPrice) {
           const entry = Number(strat.entryPrice);
           let bottomLimit = entry;
@@ -426,7 +453,7 @@ const ChartsTerminal: React.FC = () => {
                 lineWidth: 1,
                 lineStyle: 0, // Solid
                 axisLabelVisible: false,
-                title: i === Math.floor(steps / 2) ? 'ACCUMULATION ZONE (SAFE BUY BAND)' : '',
+                title: i === Math.floor(steps / 2) ? 'ACCUMULATION ZONE (SAFE VALUE BAND)' : '',
               });
             }
           }
@@ -581,50 +608,70 @@ const ChartsTerminal: React.FC = () => {
       handleSeries.setData(handleData);
     }
 
-    // Head & Shoulders annotations or standard trigger markers
-    if (activeStrategyId === 'RHS_ABCD' && showPatterns && sortedHistory.length > 80) {
-      const len = sortedHistory.length;
-      createSeriesMarkers(mainSeries as any, [
-        {
-          time: sortedHistory[len - 60].time as any,
-          position: 'belowBar',
-          color: '#3b82f6',
-          shape: 'arrowUp',
-          text: 'LEFT SHOULDER',
-        },
-        {
-          time: sortedHistory[len - 40].time as any,
-          position: 'belowBar',
-          color: '#f59e0b',
-          shape: 'arrowUp',
-          text: 'HEAD (SWING LOW)',
-        },
-        {
-          time: sortedHistory[len - 20].time as any,
-          position: 'belowBar',
-          color: '#3b82f6',
-          shape: 'arrowUp',
-          text: 'RIGHT SHOULDER',
-        },
-      ]);
-    } else if (showPatterns) {
+    // Standard trigger markers for active strategy
+    if (showPatterns) {
       const markers: any[] = [];
-      for (const stratId of Object.keys(fundamentals?.strategies || {})) {
-        const strat = fundamentals?.strategies?.[stratId];
-        if (strat && strat.triggerDate) {
-          const matchCandle = sortedHistory.find(q => q.time === strat.triggerDate);
-          if (matchCandle) {
-            markers.push({
-              time: matchCandle.time as any,
-              position: 'belowBar',
-              color: '#10b981',
-              shape: 'arrowUp',
-              text: 'BUY TRIGGER',
-            });
-          }
+      const targetStratId = activeStrategyId;
+      const strat = targetStratId ? fundamentals?.strategies?.[targetStratId] : null;
+      if (strat && strat.triggerDate) {
+        const matchCandle = sortedHistory.find(q => q.time === strat.triggerDate);
+        if (matchCandle) {
+          markers.push({
+            time: matchCandle.time as any,
+            position: 'belowBar',
+            color: '#10b981',
+            shape: 'arrowUp',
+            text: 'SETUP TRIGGER',
+          });
         }
       }
       createSeriesMarkers(mainSeries as any, markers as any);
+    }
+
+    // ── Strategy-specific visual indicators for strategies without custom overlays ──
+    if (showPatterns && fundamentals?.strategies) {
+      const strat = fundamentals.strategies[activeStrategyId || ''];
+      const entryPrice = strat?.entryPrice;
+      const targetPrice = strat?.target;
+      const sortedPrices = [...sortedHistory].sort((a,b) => a.close - b.close);
+
+      // 52W_HIGH/LOW
+      if (activeStrategyId === '52W_HIGH_LOW' && sortedHistory.length > 0) {
+        const high52 = sortedPrices[sortedPrices.length - 1]?.close;
+        const low52 = sortedPrices[0]?.close;
+        if (high52 && low52) {
+          chart.addSeries(LineSeries, { color: '#8b5cf6', lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceFormat: { type: 'price' } }).setData([{ time: sortedHistory[0].time, value: high52 }, { time: sortedHistory[sortedHistory.length - 1].time, value: high52 }]);
+          chart.addSeries(LineSeries, { color: '#a78bfa', lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceFormat: { type: 'price' } }).setData([{ time: sortedHistory[0].time, value: low52 }, { time: sortedHistory[sortedHistory.length - 1].time, value: low52 }]);
+        }
+      }
+
+      // SMA 50/200 for SMA_BCD
+      if (activeStrategyId === 'SMA_BCD' && sortedHistory.length > 200) {
+        const sma50 = sortedHistory.slice(-50).reduce((acc: number, item: any) => item.close + acc, 0) / 50;
+        const sma200 = sortedHistory.slice(-200).reduce((acc: number, item: any) => item.close + acc, 0) / 200;
+        const t1 = sortedHistory[0].time;
+        const t2 = sortedHistory[sortedHistory.length - 1].time;
+        chart.addSeries(LineSeries, { color: '#f97316', lineWidth: 2, lastValueVisible: false, priceFormat: { type: 'price' } }).setData([{ time: t1, value: sma50 }, { time: t2, value: sma50 }]);
+        chart.addSeries(LineSeries, { color: '#3b82f6', lineWidth: 2, lineStyle: 3, lastValueVisible: false, priceFormat: { type: 'price' } }).setData([{ time: t1, value: sma200 }, { time: t2, value: sma200 }]);
+      }
+
+      // 67% retracement for SIXTY_SEVEN_FUNDA
+      if (activeStrategyId === 'SIXTY_SEVEN_FUNDA' && entryPrice && targetPrice && targetPrice !== entryPrice) {
+        const retrace67 = entryPrice + (targetPrice - entryPrice) * 0.67;
+        const tt1 = sortedHistory[0].time;
+        const tt2 = sortedHistory[sortedHistory.length - 1].time;
+        chart.addSeries(LineSeries, { color: '#f59e0b', lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceFormat: { type: 'price' } }).setData([{ time: tt1, value: retrace67 }, { time: tt2, value: retrace67 }]);
+      }
+
+      // 20% rally zone for TWENTY_RALLY_RETEST
+      if (activeStrategyId === 'TWENTY_RALLY_RETEST' && entryPrice) {
+        const rally20 = entryPrice * 1.2;
+        const retestFloor = entryPrice * 0.95;
+        const tt1 = sortedHistory[0].time;
+        const tt2 = sortedHistory[sortedHistory.length - 1].time;
+        chart.addSeries(LineSeries, { color: '#ec4899', lineWidth: 2, lastValueVisible: false, priceFormat: { type: 'price' } }).setData([{ time: tt1, value: rally20 }, { time: tt2, value: rally20 }]);
+        chart.addSeries(LineSeries, { color: '#10b981', lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceFormat: { type: 'price' } }).setData([{ time: tt1, value: retestFloor }, { time: tt2, value: retestFloor }]);
+      }
     }
 
     // Add volume series below if toggled
@@ -664,14 +711,24 @@ const ChartsTerminal: React.FC = () => {
   // Format Large Currency in Crores
   const formatCr = (val: unknown) => {
     const n = Number(val);
-    if (isNaN(n) || n === 0) return '—';
-    return `₹ ${(n / 10000000).toLocaleString('en-IN', { maximumFractionDigits: 2 })} Cr.`;
+    if (isNaN(n) || n === 0 || n === null || n === undefined) return '—';
+    // Values from API are already in Cr (e.g. 727 = ₹727 Cr)
+    return `₹ ${n.toLocaleString('en-IN', { maximumFractionDigits: 1 })} Cr`;
+  };
+
+  const formatMarketCap = (val: unknown) => {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) return '—';
+    // Some providers return market cap in rupees while historical financial fields use crores.
+    const crores = n > 10_000_000 ? n / 10_000_000 : n;
+    return `₹ ${crores.toLocaleString('en-IN', { maximumFractionDigits: 0 })} Cr`;
   };
 
   const formatPct = (val: unknown) => {
     const n = Number(val);
     if (isNaN(n)) return '—';
-    return `${(n * 100).toFixed(2)} %`;
+    // Backend returns values as percentages already (e.g. 23.8 for 23.8%)
+    return `${n.toFixed(1)}%`;
   };
 
   // Compile and Download Standalone HTML Terminal File
@@ -718,10 +775,7 @@ const ChartsTerminal: React.FC = () => {
         <i data-lucide="activity" class="h-6 w-6"></i>
       </div>
       <div>
-        <h1 class="text-lg font-black tracking-tight uppercase italic text-[var(--text-primary)] flex items-center gap-1.5">
-          MarketBeacon <span class="text-blue-500">Terminal</span>
-        </h1>
-        <p class="text-caption text-[var(--text-tertiary)] uppercase tracking-wider">Offline / Standalone Portable Instance</p>
+        <p class="text-caption text-[var(--text-tertiary)] uppercase tracking-wider">Standalone Portable Instance</p>
       </div>
     </div>
     
@@ -792,7 +846,7 @@ const ChartsTerminal: React.FC = () => {
         <div class="flex justify-between items-center border-b border-[var(--border-primary)] pb-3">
           <span class="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">Strategy Confidence</span>
           <span id="conf-badge" class="px-2 py-0.5 rounded-full text-caption border bg-emerald-500/10 border-emerald-500/20 text-emerald-400">
-            BUY ZONE
+            SETUP ZONE
           </span>
         </div>
         
@@ -818,7 +872,6 @@ const ChartsTerminal: React.FC = () => {
           <div class="relative pt-4 pb-2">
             <div class="h-1.5 w-full bg-[var(--bg-tertiary)] rounded-full relative">
               <div id="conf-accumulation-bar" class="absolute h-full bg-emerald-500/30 rounded-full" style="left: 0%; right: 100%;"></div>
-              <div id="conf-target-bar" class="absolute h-full bg-blue-500/20 rounded-full" style="left: 0%; right: 100%;"></div>
             </div>
             
             <!-- Pins -->
@@ -830,8 +883,7 @@ const ChartsTerminal: React.FC = () => {
           
           <div class="flex justify-between text-caption text-[var(--text-muted)] uppercase tracking-wider">
             <span id="conf-floor-lbl">FLOOR: ₹0</span>
-            <span id="conf-entry-lbl">ENTRY: ₹0</span>
-            <span id="conf-target-lbl">TARGET: ₹0</span>
+            <span id="conf-entry-lbl">Setup Lvl: ₹0</span>
           </div>
         </div>
       </div>
@@ -922,6 +974,30 @@ const ChartsTerminal: React.FC = () => {
 
     function drawStrategyLines(series) {
       if (!activeStrat) return;
+
+      const targetVal = activeStrat.target ? Number(activeStrat.target) : null;
+      const entryVal = activeStrat.entryPrice ? Number(activeStrat.entryPrice) : null;
+      if (targetVal || entryVal) {
+        series.applyOptions({
+          autoscaleInfoProvider: (original) => {
+            const res = original();
+            if (res && res.priceRange) {
+              let min = res.priceRange.minValue;
+              let max = res.priceRange.maxValue;
+              if (entryVal && entryVal > 0) min = Math.min(min, entryVal * 0.96);
+              if (targetVal && targetVal > 0) max = Math.max(max, targetVal * 1.04);
+              return {
+                priceRange: {
+                  minValue: min,
+                  maxValue: max,
+                },
+              };
+            }
+            return res;
+          }
+        });
+      }
+
       if (activeStrat.entryPrice) {
         series.createPriceLine({
           price: Number(activeStrat.entryPrice),
@@ -929,9 +1005,11 @@ const ChartsTerminal: React.FC = () => {
           lineWidth: 2,
           lineStyle: 2,
           axisLabelVisible: true,
-          title: 'ENTRY (Tranche ' + (activeStrat.tranche || '') + '): ₹' + activeStrat.entryPrice
+          title: 'Tranche ' + (activeStrat.tranche || 'A') + ': ₹' + activeStrat.entryPrice
         });
       }
+      
+      // Target Price Line (Model Ref)
       if (activeStrat.target) {
         series.createPriceLine({
           price: Number(activeStrat.target),
@@ -939,9 +1017,10 @@ const ChartsTerminal: React.FC = () => {
           lineWidth: 2,
           lineStyle: 2,
           axisLabelVisible: true,
-          title: 'TARGET: ₹' + activeStrat.target
+          title: 'Target / Model Ref: ₹' + activeStrat.target
         });
       }
+      
       if (activeStrat.abcd) {
         Object.entries(activeStrat.abcd).forEach(([key, val]) => {
           if (val && val.price) {
@@ -985,7 +1064,7 @@ const ChartsTerminal: React.FC = () => {
               lineWidth: 1,
               lineStyle: 0,
               axisLabelVisible: false,
-              title: i === Math.floor(steps / 2) ? 'ACCUMULATION ZONE (SAFE BUY BAND)' : ''
+              title: i === Math.floor(steps / 2) ? 'ACCUMULATION ZONE (SAFE VALUE BAND)' : ''
             });
           }
         }
@@ -1036,10 +1115,10 @@ const ChartsTerminal: React.FC = () => {
       score = Math.max(0, Math.min(100, score));
       
       let level = 'MODERATE';
-      let badgeText = isBuy ? 'BUY ZONE' : 'HOLD';
+      let badgeText = isBuy ? 'SETUP ZONE' : 'HOLD';
       let badgeClass = isBuy ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-[var(--bg-tertiary)] border-[var(--border-secondary)] text-[var(--text-muted)]';
       
-      if (score >= 85) level = 'STRONG BUY / MAX CONFIDENCE';
+      if (score >= 85) level = 'HIGH CONVICTION / INSTITUTIONAL GRADE';
       else if (score >= 70) level = 'SAFE ACCUMULATION';
       else if (score >= 45) level = 'HOLD / MONITOR';
       else level = 'HIGH RISK / TAKE PROFIT';
@@ -1079,15 +1158,12 @@ const ChartsTerminal: React.FC = () => {
       
       document.getElementById('conf-accumulation-bar').style.left = bottomPct + '%';
       document.getElementById('conf-accumulation-bar').style.right = (100 - entryPct) + '%';
-      document.getElementById('conf-target-bar').style.left = entryPct + '%';
-      document.getElementById('conf-target-bar').style.right = (100 - targetPct) + '%';
       
       document.getElementById('conf-price-pin').style.left = currentPct + '%';
       document.getElementById('conf-price-val').textContent = '₹' + Math.round(price);
       
       document.getElementById('conf-floor-lbl').textContent = 'FLOOR: ₹' + Math.round(bottom);
-      document.getElementById('conf-entry-lbl').textContent = 'ENTRY: ₹' + Math.round(entry);
-      document.getElementById('conf-target-lbl').textContent = 'TARGET: ₹' + Math.round(target);
+      document.getElementById('conf-entry-lbl').textContent = 'Setup Lvl: ₹' + Math.round(entry);
     }
 
     const volumeSeries = chart.addSeries(LightweightCharts.HistogramSeries, {
@@ -1172,7 +1248,7 @@ const ChartsTerminal: React.FC = () => {
     
     let score = 50; // Base score
     
-    // 1. Buy zone bonus
+    // 1. Setup zone bonus
     if (isBuy) {
       score += 20;
     }
@@ -1218,7 +1294,7 @@ const ChartsTerminal: React.FC = () => {
     let bg = 'bg-amber-500/10';
     
     if (score >= 85) {
-      level = 'STRONG BUY / MAX CONFIDENCE';
+      level = 'HIGH CONVICTION / INSTITUTIONAL GRADE';
       color = 'text-emerald-500';
       bg = 'bg-emerald-500/10';
     } else if (score >= 70) {
@@ -1242,31 +1318,35 @@ const ChartsTerminal: React.FC = () => {
     if (!activeStrategy) return '';
     const displayName = STRATEGY_NAMES[activeStrategyId || ''] || activeStrategyId;
     const entry = Math.round(Number(activeStrategy.entryPrice || 0));
-    const target = Math.round(Number(activeStrategy.target || 0));
     
     switch (activeStrategyId) {
       case 'BOLLINGER':
-        return `${symbol} crossed below its lower Bollinger Band at ₹${entry}, triggering a momentum exhaust rebound setup. 1H RSI is oversold. Accumulation buy range is active up to ₹${entry} with target objectives set at ₹${target}.`;
+        return `${symbol} crossed below its lower Bollinger Band at ₹${entry}, triggering a momentum exhaust rebound setup. 1H RSI is oversold. Accumulation setup range is active up to ₹${entry}.`;
       case 'ENVELOPE_LONG':
-        return `${symbol} is trading within the extreme lower bounds of its 200 EMA envelope channel. Long-term accumulation is active in the optimal green buy corridor under ₹${entry} with key profit booking target targets placed at ₹${target}.`;
+        return `${symbol} is trading within the extreme lower bounds of its 200 EMA envelope channel. Long-term accumulation is active in the optimal green corridor under ₹${entry}.`;
       case '52W_HIGH_LOW':
-        return `${symbol} has entered a key consolidation range near its 52-week parameters. A technical breakout trigger is set at ₹${entry} with a target of ₹${target}.`;
+        return `${symbol} has entered a key consolidation range near its 52-week parameters. A technical breakout trigger is set at ₹${entry}.`;
       default:
-        return `${symbol} has matched all technical qualifiers for the ${displayName} strategy. A safe entry buy zone is currently active at ₹${entry} with a projected target potential gain of +${(((target - entry) / Math.max(1, entry)) * 100).toFixed(1)}% targeting ₹${target}.`;
+        return `${symbol} has matched all technical qualifiers for the ${displayName} strategy. A technical entry zone is currently active at ₹${entry}.`;
     }
   };
 
   const getActiveBuyStrategyName = (): string => {
     if (!fundamentals || !fundamentals.strategies) return '';
     
-    // Find if the currently active strategy is in buy zone first
-    if (activeStrategyId && fundamentals.strategies[activeStrategyId]?.isBuyZone) {
+    const isAuthorized = (stratId: string) => {
+      const config = STRATEGIES.find(s => s.id === stratId || (s.id === 'RHS_ABCD' && stratId === 'REVERSE_HEAD_SHOULDERS') || (s.id === 'REVERSE_HEAD_SHOULDERS' && stratId === 'RHS_ABCD'));
+      // A live buy-zone signal is always authorized — basket membership only tags/prioritizes
+      // strategies, it never hides a valid signal (backend runs all strategies, basket = 'ALL').
+      return (config?.baskets.includes(selectedBasket) ?? true) || fundamentals?.strategies?.[stratId]?.isBuyZone;
+    };
+
+    if (activeStrategyId && fundamentals.strategies[activeStrategyId]?.isBuyZone && isAuthorized(activeStrategyId)) {
       return STRATEGY_NAMES[activeStrategyId] || activeStrategyId;
     }
     
-    // Otherwise, find any strategy that has isBuyZone === true
     const buyStratId = Object.keys(fundamentals.strategies).find(
-      key => fundamentals.strategies[key]?.isBuyZone
+      key => fundamentals.strategies[key]?.isBuyZone && isAuthorized(key)
     );
     
     if (buyStratId) {
@@ -1324,55 +1404,65 @@ const ChartsTerminal: React.FC = () => {
       'bg-[var(--bg-primary)] text-[var(--text-primary)]'
     }`}>
       
-      {/* Ticker Bar (Top) */}
-      <div className={`border-b text-caption overflow-hidden ${
-        'bg-[var(--bg-secondary)] border-[var(--border-primary)] text-[var(--text-tertiary)]'
-      }`}>
-        <div className="flex divide-x divide-slate-800 overflow-x-auto py-2 px-4 whitespace-nowrap scrollbar-none">
-          {(indices || []).map((idx, i) => (
-            <div key={i} className="flex items-center gap-2 px-6">
-              <span className={'text-[var(--text-secondary)]'}>{idx.name}</span>
-              <span className="font-bold">₹ {idx.price.toLocaleString('en-IN')}</span>
-              <span className={`flex items-center text-xs font-bold ${
-                idx.change >= 0 ? 'text-emerald-500' : 'text-rose-500'
-              }`}>
-                {idx.change >= 0 ? <TrendingUp className="h-2.5 w-2.5 mr-0.5 inline" /> : <TrendingDown className="h-2.5 w-2.5 mr-0.5 inline" />}
-                {idx.change >= 0 ? '+' : ''}{idx.change.toFixed(2)}%
-              </span>
-            </div>
-          ))}
-          {indices.length === 0 && (
-            <div className="flex items-center justify-center w-full text-[var(--text-muted)]">
-              <RefreshCw className="h-3 w-3 animate-spin mr-2" /> Connecting Market Feeds...
-            </div>
-          )}
-        </div>
+
+
+      <div className="px-6 pt-4">
+        <Breadcrumbs items={[
+          { label: 'Charts Terminal', href: '/charts' },
+          ...(symbol ? [{ label: symbol }] : [{ label: 'Select Stock' }])
+        ]} />
       </div>
+
+      <section className="charts-command relative mx-4 mt-4 overflow-hidden rounded-[2rem] border border-slate-800 bg-slate-950 p-6 text-white md:mx-6 md:p-9">
+        <div className="charts-command-grid absolute inset-0 pointer-events-none" />
+        <div className="relative grid gap-7 lg:grid-cols-[1.2fr_.8fr] lg:items-end">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-blue-400/25 bg-blue-400/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-[.18em] text-blue-300"><BarChart3 className="h-3.5 w-3.5"/>Price validation workspace</span>
+            <h1 className="mt-4 max-w-3xl text-2xl font-black tracking-tight md:text-4xl">Charts & entry levels</h1>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300 md:text-base">Choose a stock and strategy to review price, support, resistance and volume.</p>
+            <div className="mt-6 flex flex-wrap gap-2 text-xs text-slate-400"><span className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-2">1 · Choose stock</span><span className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-2">2 · Select overlay</span><span className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-2">3 · Validate and record</span></div>
+          </div>
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+            <p className="text-[10px] font-black uppercase tracking-[.2em] text-slate-500">Selected stock</p>
+            <div className="mt-3 flex items-end justify-between gap-4"><div><p className="text-3xl font-black">{symbol}</p><p className="mt-1 text-xs text-slate-400">{selectedBasket.replace(' Basket','')} universe</p></div>{fundamentals?.price ? <div className="text-right"><p className="text-2xl font-black tabular-nums">₹{Number(fundamentals.price).toLocaleString('en-IN')}</p><p className={`text-xs font-bold ${Number(fundamentals.change)>=0?'text-emerald-300':'text-rose-300'}`}>{Number(fundamentals.change)>=0?'+':''}{Number(fundamentals.change).toFixed(2)}%</p></div>:<RefreshCw className="h-5 w-5 animate-spin text-blue-300"/>}</div>
+            <p className="mt-4 border-t border-slate-800 pt-3 text-xs leading-5 text-slate-400">Chart overlays are research aids. Confirm data freshness and decide your own risk limits.</p>
+          </div>
+        </div>
+      </section>
 
       {/* Main Header */}
       <header className={`border-b px-6 py-4 flex flex-col md:flex-row justify-between items-center gap-4 ${
         'bg-[var(--bg-secondary)]/60 border-[var(--border-primary)]/80'
       }`}>
         <div className="flex items-center gap-3">
-          <Link to="/" className="flex items-center gap-3 group">
-            <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 group-hover:scale-105 transition-transform">
+          {returnPath !== '/' && (
+            <button
+              onClick={() => navigate(returnPath)}
+              className="p-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-blue-500/30 transition-all active:scale-95"
+              title={`Back to previous page`}
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+          )}
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500">
               <Activity className="h-6 w-6" />
             </div>
             <div>
-              <h1 className={`text-lg font-black tracking-tight uppercase italic flex items-center gap-1.5 ${
+              <h2 className={`text-lg font-black tracking-tight flex items-center gap-1.5 ${
                 'text-[var(--text-primary)]'
               }`}>
-                MarketBeacon <span className="text-blue-500">Terminal</span>
-              </h1>
-              <p className="text-xs font-extrabold text-[var(--text-muted)] uppercase tracking-wider">Interactive Market Desk</p>
+                Configure chart
+              </h2>
+              <p className="text-xs font-semibold text-[var(--text-muted)]">Choose a universe, stock, and display mode.</p>
             </div>
-          </Link>
+          </div>
         </div>
 
         {/* Search & Toolbar */}
         <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
           {/* Basket & Asset Selectors */}
-          <div className="flex flex-row items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-row flex-wrap items-center gap-2 w-full sm:w-auto">
             {/* Basket Selector */}
             <div className={`flex items-center rounded-2xl border px-3 py-2 transition-all ${
               'bg-[var(--bg-primary)] border-[var(--border-primary)] focus-within:border-blue-500/50'
@@ -1386,6 +1476,7 @@ const ChartsTerminal: React.FC = () => {
                 <option value="Elite Basket" className={'bg-[#0f172a]'}>Elite</option>
                 <option value="Quality Basket" className={'bg-[#0f172a]'}>Quality</option>
                 <option value="Growth Basket" className={'bg-[#0f172a]'}>Growth</option>
+                <option value="Fallen Value Basket" className={'bg-[#0f172a]'}>Fallen Value</option>
               </select>
             </div>
 
@@ -1406,18 +1497,26 @@ const ChartsTerminal: React.FC = () => {
                 ))}
               </select>
             </div>
+            {/* Buy: researched stock → journal / portfolio */}
+            <BuyTriggerButton
+              prefill={{
+                symbol,
+                currentPrice: historyData.length > 0 ? [...historyData].sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime())[historyData.length - 1]?.close : undefined,
+                strategy: activeStrategyId || undefined,
+              }}
+            />
           </div>
 
-          {/* Active Buy Strategy Badge */}
+          {/* Active Strategy Badge */}
           {activeBuyStrategy && (
             <div className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-caption animate-pulse">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
-              <span>BUY: {activeBuyStrategy}</span>
+              <span>SETUP: {activeBuyStrategy}</span>
             </div>
           )}
 
           {/* Autocomplete Search input */}
-          <div className="relative w-full sm:w-64" ref={dropdownRef}>
+          <div data-tour="chart-search" className="relative w-full sm:w-64" ref={dropdownRef}>
             <div className={`flex items-center rounded-2xl border px-3.5 py-2 transition-all ${
               'bg-[var(--bg-primary)] border-[var(--border-primary)] focus-within:border-blue-500/50'
             }`}>
@@ -1483,17 +1582,17 @@ const ChartsTerminal: React.FC = () => {
                 'bg-[var(--bg-primary)] border-[var(--border-primary)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <span>Back to Terminal</span>
+              <span>Alpha Hub</span>
             </Link>
 
             {/* Standalone Download */}
             <button
               onClick={downloadStandaloneTerminal}
-              title="Download Standalone HTML Chart"
+              title="Download this interactive chart for offline review"
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-[var(--text-primary)] font-extrabold text-xs tracking-wider uppercase shadow-lg shadow-blue-500/20 transition-all"
             >
               <Download className="h-4 w-4" />
-              <span>Export Portable</span>
+              <span>Download chart</span>
             </button>
           </div>
         </div>
@@ -1513,7 +1612,7 @@ const ChartsTerminal: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className={`text-xs font-bold tracking-wider uppercase ${
                   'text-[var(--text-tertiary)]'
-                }`}>NSE Chart Terminal</span>
+                }`}>{symbol} price chart</span>
                 {chartLoading && <RefreshCw className="h-3.5 w-3.5 animate-spin text-blue-500" />}
               </div>
               
@@ -1609,11 +1708,11 @@ const ChartsTerminal: React.FC = () => {
               <div className="flex flex-wrap gap-3.5 items-center text-xs font-extrabold uppercase tracking-wider text-[var(--text-tertiary)]">
                 <div className="flex items-center gap-1.5">
                   <div className="w-3.5 h-0.5 bg-emerald-500" />
-                  <span>Entry</span>
+                  <span>Setup Level</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <div className="w-3.5 h-0.5 bg-blue-500" />
-                  <span>Target</span>
+                  <span>Projection</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <div className="w-3 h-2 bg-emerald-500/20 rounded" />
@@ -1622,6 +1721,47 @@ const ChartsTerminal: React.FC = () => {
               </div>
             </div>
           </div>
+        </section>
+
+        {/* Fundamentals Panel */}
+        <section className={`p-5 rounded-3xl border ${
+          'bg-[var(--bg-secondary)]/40 border-[var(--border-primary)]'
+        }`}>
+          <div className="flex items-center gap-2 mb-4">
+            <BarChart3 className="h-4 w-4 text-blue-500" />
+            <span className="text-xs font-extrabold text-[var(--text-muted)] uppercase tracking-wider">Key Fundamentals</span>
+            {loading && <RefreshCw className="h-3 w-3 animate-spin text-blue-500 ml-1" />}
+          </div>
+          {!fundamentals ? (
+            <div className="text-xs text-[var(--text-muted)] text-center py-4">Loading fundamental data...</div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4">
+              <div className="p-3 rounded-2xl bg-[var(--bg-primary)]/50 border border-[var(--border-primary)]/60">
+                <span className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">Audit Score</span>
+                <span className="block text-lg font-black italic text-blue-500 mt-0.5">{fundamentals.audit?.score || '—'}/100</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-[var(--bg-primary)]/50 border border-[var(--border-primary)]/60">
+                <span className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">Market Cap</span>
+                <span className="block text-lg font-black text-[var(--text-primary)] mt-0.5">{formatMarketCap(fundamentals.marketCap)}</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-[var(--bg-primary)]/50 border border-[var(--border-primary)]/60">
+                <span className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">P/E Ratio</span>
+                <span className="block text-lg font-black italic text-[var(--text-primary)] mt-0.5">{Number(fundamentals.peRatio || 0).toFixed(1)}</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-[var(--bg-primary)]/50 border border-[var(--border-primary)]/60">
+                <span className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">ROE</span>
+                <span className="block text-lg font-black italic text-emerald-400 mt-0.5">{formatPct(fundamentals.returnOnEquity)}</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-[var(--bg-primary)]/50 border border-[var(--border-primary)]/60">
+                <span className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">ROCE</span>
+                <span className="block text-lg font-black italic text-[var(--text-primary)] mt-0.5">{formatPct(fundamentals.roce)}</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-[var(--bg-primary)]/50 border border-[var(--border-primary)]/60">
+                <span className="block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">D/E Ratio</span>
+                <span className="block text-lg font-black italic text-[var(--text-primary)] mt-0.5">{Number(fundamentals.netDebtToEquity || 0).toFixed(2)}</span>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Bottom Part: Options, Metrics, and Analysis Grid */}
@@ -1635,14 +1775,23 @@ const ChartsTerminal: React.FC = () => {
               }`}>
                 <div className="flex items-center gap-2 mb-4 border-b border-[var(--border-primary)]/60 pb-3">
                   <Layers className="h-4 w-4 text-blue-500" />
-                  <span className="text-xs font-extrabold text-[var(--text-muted)] uppercase tracking-wider">Active Entry Strategies</span>
+                  <span className="text-xs font-extrabold text-[var(--text-muted)] uppercase tracking-wider">Strategy status</span>
                 </div>
 
                 {loading || !fundamentals || !fundamentals.strategies ? (
                   <div className="py-4 text-center text-xs text-[var(--text-muted)]">No active strategies.</div>
                 ) : (
                   <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-                    {Object.entries(fundamentals.strategies).map(([key, value]: [string, any]) => {
+                    {Object.entries(fundamentals.strategies)
+                      .filter(([key]) => {
+                        const config = STRATEGIES.find(s => s.id === key || (s.id === 'RHS_ABCD' && key === 'REVERSE_HEAD_SHOULDERS') || (s.id === 'REVERSE_HEAD_SHOULDERS' && key === 'RHS_ABCD'));
+                        // Show strategies in the selected basket, plus any live buy-zone signal —
+                        // buy-zone signals are basket-independent after the backend sync fix.
+                        return (config?.baskets.includes(selectedBasket) ?? true) || fundamentals?.strategies?.[key]?.isBuyZone;
+                      })
+                      .sort(([, a]: [string, any], [, b]: [string, any]) => Number(Boolean(b?.isBuyZone)) - Number(Boolean(a?.isBuyZone)))
+                      .filter(([, value]: [string, any]) => showAllStrategies || Boolean(value?.isBuyZone))
+                      .map(([key, value]: [string, any]) => {
                       const hasZone = value && typeof value === 'object';
                       const isBuy = hasZone && value.isBuyZone;
                       const displayName = STRATEGY_NAMES[key] || key;
@@ -1667,7 +1816,7 @@ const ChartsTerminal: React.FC = () => {
                           </div>
                           {isBuy ? (
                             <span className="px-2 py-0.5 rounded-full text-caption bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 uppercase tracking-wider">
-                              BUY ZONE
+                              SETUP ZONE
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 rounded-full text-caption bg-[var(--bg-tertiary)] border border-[var(--border-secondary)] text-[var(--text-muted)] uppercase tracking-wider">
@@ -1677,6 +1826,8 @@ const ChartsTerminal: React.FC = () => {
                         </button>
                       );
                     })}
+                    {!showAllStrategies && Object.values(fundamentals.strategies).some((value: any) => !value?.isBuyZone) && <button onClick={() => setShowAllStrategies(true)} className="w-full rounded-xl border border-[var(--border-primary)] px-3 py-2.5 text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)]">Show strategies without a setup</button>}
+                    {showAllStrategies && <button onClick={() => setShowAllStrategies(false)} className="w-full rounded-xl border border-[var(--border-primary)] px-3 py-2.5 text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)]">Show active setup only</button>}
                   </div>
                 )}
               </div>
@@ -1723,7 +1874,7 @@ const ChartsTerminal: React.FC = () => {
                       'bg-[var(--bg-primary)]/60 border-[var(--border-primary)]'
                     }`}>
                       <div className="space-y-0.5">
-                        <span className="text-xs text-[var(--text-muted)] font-extrabold uppercase tracking-wider">Audit Score</span>
+                        <span className="text-xs text-[var(--text-muted)] font-extrabold uppercase tracking-wider flex items-center gap-1">Audit Score <InfoTooltip entry={FUNDA_INFO_MAP.auditScore} size="sm" /></span>
                         <h3 className="text-2xl font-bold italic text-blue-500">{fundamentals.audit?.score}/100</h3>
                       </div>
                       <div className="p-2 rounded-xl bg-blue-500/10 border border-blue-500/15 text-blue-500">
@@ -1731,26 +1882,29 @@ const ChartsTerminal: React.FC = () => {
                       </div>
                     </div>
 
+                    <DataFreshnessBadge lastUpdated={fundamentals.lastUpdated} size="xs" className="mt-1" />
+
                     {/* Valuation Multiples */}
                     <div className="space-y-3 border-t border-[var(--border-primary)]/60 pt-4">
                       <span className="text-xs text-[var(--text-muted)] font-extrabold uppercase tracking-wider">Valuation & Growth</span>
                       
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-[var(--text-tertiary)] font-medium">PE Ratio:</span>
+                        <span className="text-[var(--text-tertiary)] font-medium flex items-center gap-1">PE Ratio: <InfoTooltip entry={FUNDA_INFO_MAP.peRatio} size="sm" /></span>
                         <span className="font-extrabold">{Number(fundamentals.peRatio || 0).toFixed(1)}</span>
                       </div>
                       
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-[var(--text-tertiary)] font-medium">Median PE (3Y/5Y):</span>
+                        <span className="text-[var(--text-tertiary)] font-medium flex items-center gap-1">Median PE (3Y/5Y): <InfoTooltip entry={FUNDA_INFO_MAP.peMedian} size="sm" /></span>
                         <span className="font-extrabold">
                           {fundamentals.peMedians?.pe3Y ? Number(fundamentals.peMedians.pe3Y).toFixed(1) : '—'} / 
                           {fundamentals.peMedians?.pe5Y ? Number(fundamentals.peMedians.pe5Y).toFixed(1) : '—'}
+                          {fundamentals.peMedians?.pe10Y ? ` / ${Number(fundamentals.peMedians.pe10Y).toFixed(1)}` : ''}
                         </span>
                       </div>
 
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-[var(--text-tertiary)] font-medium">Market Capitalization:</span>
-                        <span className="font-extrabold">{formatCr(fundamentals.marketCap)}</span>
+                        <span className="text-[var(--text-tertiary)] font-medium flex items-center gap-1">Market Capitalization: <InfoTooltip entry={FUNDA_INFO_MAP.marketCap} size="sm" /></span>
+                        <span className="font-extrabold">{formatMarketCap(fundamentals.marketCap)}</span>
                       </div>
                     </div>
 
@@ -1759,22 +1913,22 @@ const ChartsTerminal: React.FC = () => {
                       <span className="text-xs text-[var(--text-muted)] font-extrabold uppercase tracking-wider">Safety & Efficiency</span>
                       
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-[var(--text-tertiary)] font-medium">Return on Equity (ROE):</span>
+                        <span className="text-[var(--text-tertiary)] font-medium flex items-center gap-1">Return on Equity (ROE): <InfoTooltip entry={FUNDA_INFO_MAP.roe} size="sm" /></span>
                         <span className="font-extrabold">{formatPct(fundamentals.returnOnEquity)}</span>
                       </div>
 
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-[var(--text-tertiary)] font-medium">ROCE:</span>
+                        <span className="text-[var(--text-tertiary)] font-medium flex items-center gap-1">ROCE: <InfoTooltip entry={FUNDA_INFO_MAP.roce} size="sm" /></span>
                         <span className="font-extrabold">{formatPct(fundamentals.roce)}</span>
                       </div>
 
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-[var(--text-tertiary)] font-medium">Net Debt to Equity:</span>
+                        <span className="text-[var(--text-tertiary)] font-medium flex items-center gap-1">Net Debt to Equity: <InfoTooltip entry={FUNDA_INFO_MAP.debtToEquity} size="sm" /></span>
                         <span className="font-extrabold">{Number(fundamentals.netDebtToEquity || 0).toFixed(2)}</span>
                       </div>
 
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-[var(--text-tertiary)] font-medium">52W Range High:</span>
+                        <span className="text-[var(--text-tertiary)] font-medium flex items-center gap-1">52W Range High: <InfoTooltip entry={FUNDA_INFO_MAP.fiftyTwoWeekHigh} size="sm" /></span>
                         <span className="font-extrabold text-[var(--text-secondary)]">₹ {Number(fundamentals.fiftyTwoWeekHigh || 0).toLocaleString('en-IN')}</span>
                       </div>
                     </div>
@@ -1788,7 +1942,7 @@ const ChartsTerminal: React.FC = () => {
                       <div className="space-y-2.5">
                         <div>
                           <div className="flex justify-between text-xs mb-1">
-                            <span className="text-[var(--text-tertiary)]">Sales (vs ATH):</span>
+                            <span className="text-[var(--text-tertiary)] flex items-center gap-1">Sales (vs ATH): <InfoTooltip entry={FUNDA_INFO_MAP.salesAth} size="sm" /></span>
                             <span className="font-bold">{formatCr(fundamentals.currentSales)} / {formatCr(fundamentals.athSales)}</span>
                           </div>
                           <div className="w-full h-1.5 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
@@ -1801,7 +1955,7 @@ const ChartsTerminal: React.FC = () => {
 
                         <div>
                           <div className="flex justify-between text-xs mb-1">
-                            <span className="text-[var(--text-tertiary)]">Net Profit (vs ATH):</span>
+                            <span className="text-[var(--text-tertiary)] flex items-center gap-1">Net Profit (vs ATH): <InfoTooltip entry={FUNDA_INFO_MAP.profitAth} size="sm" /></span>
                             <span className="font-bold">{formatCr(fundamentals.currentNetProfit)} / {formatCr(fundamentals.athNetProfit)}</span>
                           </div>
                           <div className="w-full h-1.5 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
@@ -1837,19 +1991,45 @@ const ChartsTerminal: React.FC = () => {
                   </div>
                   <div className="space-y-2 pt-2 border-t border-[var(--border-primary)]/40">
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-[var(--text-tertiary)] font-bold">Safe Entry:</span>
+                      <span className="text-[var(--text-tertiary)] font-bold">Setup Level:</span>
                       <span className="font-extrabold text-emerald-400">₹ {Number(activeStrategy.entryPrice || 0).toLocaleString('en-IN')}</span>
                     </div>
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-[var(--text-tertiary)] font-bold">Target Price:</span>
+                      <span className="text-[var(--text-tertiary)] font-bold">Model Ref:</span>
                       <span className="font-extrabold text-blue-400">₹ {Number(activeStrategy.target || 0).toLocaleString('en-IN')}</span>
                     </div>
                     <div className="flex justify-between items-center text-xs border-t border-[var(--border-primary)]/40 pt-2">
-                      <span className="text-[var(--text-tertiary)] font-bold">Potential Gain:</span>
+                      <span className="text-[var(--text-tertiary)] font-bold">Est. Range:</span>
                       <span className="font-extrabold text-emerald-400">
                         +{(((Number(activeStrategy.target || 0) - Number(activeStrategy.entryPrice || 0)) / Math.max(1, Number(activeStrategy.entryPrice || 1))) * 100).toFixed(1)}%
                       </span>
                     </div>
+                    {activeStrategy.triggerDate && (
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="text-[var(--text-tertiary)] font-bold">Last Trigger:</span>
+                        <span className={`font-extrabold ${activeStrategy.isStale ? 'text-amber-400' : 'text-[var(--text-secondary)]'}`}>
+                          {activeStrategy.triggerDate}
+                          {activeStrategy.signalAgeBars != null && activeStrategy.signalAgeBars > 0 && (
+                            <span className="text-[10px] text-[var(--text-muted)] font-medium ml-1">
+                              ({activeStrategy.signalAgeBars} bars ago)
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    )}
+                    {activeStrategy.targets && activeStrategy.targets.length > 0 && (
+                      <div className="border-t border-[var(--border-primary)]/40 pt-2 space-y-1.5">
+                        <span className="text-[var(--text-tertiary)] font-bold text-xs">Short-Term Targets Ladder (D→C→B→A):</span>
+                        {activeStrategy.targets.map((t: any, i: number) => (
+                          <div key={i} className="flex justify-between items-center text-xs">
+                            <span className="text-[var(--text-secondary)] font-mono">T{i + 1} · Level {t.level}</span>
+                            <span className="font-extrabold text-emerald-400">
+                              ₹ {Number(t.price || 0).toLocaleString('en-IN')} <span className="text-emerald-500/80">+{t.gainPct}%</span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1866,7 +2046,11 @@ const ChartsTerminal: React.FC = () => {
                         ABCD Tranche Timeline
                       </span>
                     </div>
-                    {activeStrategy.isBuyZone && (
+                    {activeStrategy.isStale ? (
+                      <div className="flex items-center gap-1 text-caption text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                        <AlertTriangle className="h-3 w-3" /> Stale Setup — Retest Pending
+                      </div>
+                    ) : activeStrategy.isBuyZone && (
                       <div className="flex items-center gap-1 text-caption text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full uppercase tracking-wider">
                         <CheckCircle2 className="h-3 w-3" /> Safe Entry Active
                       </div>
@@ -1876,25 +2060,33 @@ const ChartsTerminal: React.FC = () => {
                   {/* Ladder visual pipeline */}
                   {activeStrategy.abcd ? (
                     <div className="grid grid-cols-2 gap-3 mt-2">
-                      {Object.entries(activeStrategy.abcd).map(([key, val]: [string, any]) => {
-                        const isPassed = activeStrategy.tranche 
-                          ? key.toUpperCase().charCodeAt(0) <= activeStrategy.tranche.toUpperCase().charCodeAt(0)
+                      {Object.entries(activeStrategy.abcd)
+                        .filter(([key]) => ['a', 'b', 'c', 'd'].includes(key.toLowerCase()))
+                        .map(([key, val]: [string, any]) => {
+                        const upper = key.toUpperCase();
+                        const isShortTerm = activeStrategy.timeframe === 'SHORT_TERM';
+                        // A is the signal anchor (never a buy) — show neutral anchor state.
+                        const isAnchor = isShortTerm && upper === 'A';
+                        const isPassed = !isAnchor && activeStrategy.tranche
+                          ? upper.charCodeAt(0) <= activeStrategy.tranche.toUpperCase().charCodeAt(0)
                           : false;
-                        const isActive = activeStrategy.tranche === key.toUpperCase();
-                        
+                        const isActive = activeStrategy.tranche === upper;
+
                         return (
-                          <div 
-                            key={key} 
+                          <div
+                            key={key}
                             className={`p-3.5 rounded-2xl border transition-all relative ${
-                              isActive 
+                              isActive
                                 ? 'bg-blue-600/10 border-blue-500/40 text-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.06)]'
-                                : (isPassed 
+                                : (isPassed
                                   ? 'bg-[var(--bg-secondary)]/60 border-[var(--border-primary)]/80 text-[var(--text-secondary)]'
-                                  : 'bg-[var(--bg-primary)]/20 border-slate-955/80 text-slate-600 opacity-60')
+                                  : 'bg-[var(--bg-primary)]/20 border-[var(--border-primary)]/80 text-slate-600 opacity-60')
                             }`}
                           >
                             <div className="flex justify-between items-center mb-1.5">
-                              <span className="text-xs font-extrabold uppercase tracking-wider">Tranche {key.toUpperCase()}</span>
+                              <span className="text-xs font-extrabold uppercase tracking-wider">
+                                {isAnchor ? 'Anchor A' : `Tranche ${upper}`}
+                              </span>
                               {isActive && (
                                 <span className="h-2.5 w-2.5 rounded-full bg-blue-500 animate-ping absolute top-3 right-3" />
                               )}
@@ -1915,11 +2107,11 @@ const ChartsTerminal: React.FC = () => {
                       <span className="text-caption">No ABCD Tranche settings for this strategy.</span>
                       <div className="grid grid-cols-2 gap-4 w-full mt-2 border border-[var(--border-primary)] p-3 rounded-2xl bg-[var(--bg-primary)]/30">
                         <div className="text-left">
-                          <span className="text-xs text-[var(--text-muted)] uppercase font-extrabold">Entry</span>
+                          <span className="text-xs text-[var(--text-muted)] uppercase font-extrabold">Setup Level</span>
                           <p className="text-sm font-bold text-emerald-400 italic">₹ {Number(activeStrategy.entryPrice || 0).toLocaleString('en-IN')}</p>
                         </div>
                         <div className="text-left">
-                          <span className="text-xs text-[var(--text-muted)] uppercase font-extrabold">Target</span>
+                          <span className="text-xs text-[var(--text-muted)] uppercase font-extrabold">Projection</span>
                           <p className="text-sm font-bold text-blue-400 italic">₹ {Number(activeStrategy.target || 0).toLocaleString('en-IN')}</p>
                         </div>
                       </div>
@@ -1937,7 +2129,7 @@ const ChartsTerminal: React.FC = () => {
                   'bg-[var(--bg-secondary)]/40 border-[var(--border-primary)]'
                 }`}>
                   <div className="flex justify-between items-center mb-4 border-b border-[var(--border-primary)]/60 pb-3">
-                    <span className="text-xs font-extrabold text-[var(--text-muted)] uppercase tracking-wider">Institutional Trust Dial</span>
+                    <span className="text-xs font-extrabold text-[var(--text-muted)] uppercase tracking-wider">Setup confidence</span>
                     <span className={`px-2.5 py-0.5 rounded-full text-caption ${confidence.bg} ${confidence.color} border border-current/20`}>
                       {confidence.level.split(' / ')[0]}
                     </span>
@@ -1946,7 +2138,7 @@ const ChartsTerminal: React.FC = () => {
                     <ConfidenceGauge score={confidence.score} size="sm" label="" className="shrink-0" />
                     <div>
                       <h4 className="text-caption">Rating: {confidence.score}/100</h4>
-                      <p className="text-xs text-[var(--text-muted)] mt-1 font-bold">Measures technical support alignment & price zone safety.</p>
+                      <p className="text-xs text-[var(--text-muted)] mt-1 font-bold">Measures model alignment and price-zone position. It is not a probability of profit.</p>
                     </div>
                   </div>
 
@@ -1967,21 +2159,21 @@ const ChartsTerminal: React.FC = () => {
                       style={{ left: `${rangeInfo.bottomPct}%`, transform: 'translateX(-50%)' }}
                     >
                       <div className="h-3 w-0.5 bg-slate-500" />
-                      <span className="text-[6.5px] font-bold text-[var(--text-muted)] mt-0.5">FLR</span>
+                      <span className="text-[7px] font-bold text-[var(--text-muted)] mt-0.5">Floor</span>
                     </div>
                     <div 
                       className="absolute -top-1.5 flex flex-col items-center"
                       style={{ left: `${rangeInfo.entryPct}%`, transform: 'translateX(-50%)' }}
                     >
                       <div className="h-3 w-1 bg-emerald-500" />
-                      <span className="text-[6.5px] font-bold text-emerald-400 mt-0.5">ENT</span>
+                      <span className="text-[7px] font-bold text-emerald-400 mt-0.5">Entry</span>
                     </div>
                     <div 
                       className="absolute -top-1.5 flex flex-col items-center"
                       style={{ left: `${rangeInfo.targetPct}%`, transform: 'translateX(-50%)' }}
                     >
                       <div className="h-3 w-1 bg-blue-500" />
-                      <span className="text-[6.5px] font-bold text-blue-400 mt-0.5">TGT</span>
+                      <span className="text-[7px] font-bold text-blue-400 mt-0.5">Reference</span>
                     </div>
                     <div 
                       className="absolute -top-4 flex flex-col items-center z-10 transition-all duration-300"
@@ -2001,8 +2193,8 @@ const ChartsTerminal: React.FC = () => {
                 'bg-[var(--bg-secondary)]/40 border-[var(--border-primary)]'
               }`}>
                 <div className="space-y-1">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)]">Deep Link verification</span>
-                  <p className="text-xs font-bold text-[var(--text-tertiary)]">Verify these exact levels inside your native TradingView charts.</p>
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)]">Independent chart check</span>
+                  <p className="text-xs font-bold text-[var(--text-tertiary)]">Open {symbol} on TradingView and compare the displayed levels before recording a decision.</p>
                 </div>
                 <a
                   href={`https://www.tradingview.com/chart/?symbol=NSE:${symbol}&interval=1H`}

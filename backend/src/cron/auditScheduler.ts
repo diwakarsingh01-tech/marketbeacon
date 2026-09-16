@@ -1,8 +1,9 @@
-import cron from 'node-cron';
-import { runAuditEngine } from '../services/audit/engine.js';
+import cron from "node-cron";
+import { runAuditEngine } from "../services/audit/engine.js";
+import { isTradingDay } from "../utils/marketCalendar.js";
+import { appendScanJobRecord } from "../db.js";
 
 export function scheduleAuditCron(baskets: Record<string, string[]> = {}) {
-  // Run daily at 01:30 UTC (07:00 IST)
   cron.schedule('30 1 * * *', async () => {
     console.log('\n⏰ [AUDIT CRON] Starting scheduled nightly audit...');
     try {

@@ -1,414 +1,122 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import BrandLogo from '../components/brand/BrandLogo';
-import { 
-  Share2, 
-  ArrowUpRight,
-  Lock,
-  Zap,
-  Clock,
-  Sparkles
-} from 'lucide-react';
-
-import { safeJsonParse, getApiUrl } from '../lib/api-utils';
-import { useAuth } from '../context/AuthContext';
-import AiSuggestionPublicPanel from '../components/ai/AiSuggestionPublicPanel';
-import UpgradeModal from '../components/modals/UpgradeModal';
-import { Confetti } from '../components/ui/Confetti';
+import { Link, useParams } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, ArrowRight, BarChart3, CheckCircle2, ChevronRight, Clock3, ExternalLink, Lock, RefreshCw, Search, Share2, ShieldCheck, Sparkles, Target, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
-import { Helmet } from 'react-helmet-async';
 import SEO from '../components/SEO';
-import { RATING_COUNT } from '../lib/constants';
 import { OrganizationSchema, BreadcrumbSchema } from '../components/StructuredData';
 import Breadcrumbs from '../components/ui/Breadcrumbs';
+import DataFreshnessBadge from '../components/ui/DataFreshnessBadge';
+import UpgradeModal from '../components/modals/UpgradeModal';
+import { getApiUrl, safeJsonParse } from '../lib/api-utils';
+import { useAuth } from '../context/AuthContext';
 
 const API_URL = getApiUrl();
+const money = (value: unknown, digits = 2) => Number.isFinite(Number(value)) ? `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: digits })}` : 'Not available';
+const number = (value: unknown, digits = 1) => Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-IN', { maximumFractionDigits: digits }) : 'Not available';
+const percent = (value: unknown, digits = 1) => Number.isFinite(Number(value)) ? `${number(value, digits)}%` : 'Not available';
+const crore = (value: unknown) => Number(value) > 0 ? `₹${(Number(value) / 10_000_000).toLocaleString('en-IN', { maximumFractionDigits: 0 })} Cr` : 'Not available';
+const reportedCrore = (value: unknown) => Number(value) > 0 ? `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })} Cr` : 'Not available';
+
+const scoreMeaning = (score: number) => score >= 80
+  ? ['Strong', 'Most fundamental checks in this model are currently satisfied.', 'emerald']
+  : score >= 70
+    ? ['Qualified', 'The stock passes the model, with some areas that still need review.', 'blue']
+    : score >= 60
+      ? ['Watch', 'The evidence is mixed. Review the weaker metrics before acting.', 'amber']
+      : ['Caution', 'Several model checks are currently below the required range.', 'rose'];
 
 const PublicAnalysisPage: React.FC = () => {
-  const { symbol } = useParams<{ symbol: string }>();
+  const { symbol: routeSymbol } = useParams<{ symbol: string }>();
+  const symbol = (routeSymbol || '').trim().toUpperCase();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-
-  const { user } = useAuth();
+  const [loadError, setLoadError] = useState('');
   const [showUpgrade, setShowUpgrade] = useState(false);
-  const [showConfetti, setShowConfetti] = useState(false);
-  const [voucherCode, setVoucherCode] = useState('');
-  const [redeeming, setRedeeming] = useState(false);
-  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const { user } = useAuth();
+  const hasStrategyAccess = user?.tier === 'pro' || user?.tier === 'alpha';
 
-  const isProOrAbove = user?.tier === 'pro' || user?.tier === 'alpha';
-
-  const handleRedeemVoucher = async () => {
-    if (!voucherCode.trim()) return;
-    if (!user) {
-      setVoucherError('Please log in first to redeem a voucher code.');
-      return;
-    }
-    setRedeeming(true);
-    setVoucherError(null);
+  const fetchData = async () => {
+    if (!symbol) { setLoading(false); return; }
+    setLoading(true); setLoadError('');
     try {
-      const res = await fetch(`${API_URL}/api/user/redeem-voucher`, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('mb_token')}`
-        },
-        body: JSON.stringify({ code: voucherCode.trim().toUpperCase() })
-      });
-      const result = await safeJsonParse(res);
-      if (res.ok && !result.error) {
-        setShowConfetti(true);
-        setTimeout(() => {
-          window.location.reload();
-        }, 3000);
-      } else {
-        setVoucherError(result.error || 'Invalid voucher code.');
-      }
-    } catch (e) {
-      setVoucherError('Network error. Please try again.');
-    } finally {
-      setRedeeming(false);
-    }
+      const response = await fetch(`${API_URL}/api/public/analysis/${encodeURIComponent(symbol)}`);
+      const result = await safeJsonParse(response);
+      if (!response.ok || result?.error) throw new Error(result?.error || 'No research data is available for this stock.');
+      setData(result);
+    } catch (error) {
+      setData(null);
+      setLoadError(error instanceof Error && error.message !== 'Asset not found' ? error.message : `We could not find research data for ${symbol}.`);
+    } finally { setLoading(false); }
   };
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const res = await fetch(`${API_URL}/api/public/analysis/${symbol}`);
-        const d = await safeJsonParse(res);
-        if (res.ok && !d.error) setData(d);
-      } catch (e) {
-        console.error('Failed to fetch analysis:', e);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, [symbol]);
+  useEffect(() => { fetchData(); }, [symbol]);
 
-  if (loading) return (
-    <div className="min-h-screen bg-[#020617] flex flex-col items-center justify-center space-y-6">
-      <div className="w-16 h-16 border-4 border-white/5 border-t-cyan-500 rounded-full animate-spin shadow-[0_0_20px_rgba(34,211,238,0.2)]" />
-      <p className="text-xs font-bold text-cyan-400 uppercase tracking-[0.4em]">Fetching Node Data</p>
-    </div>
-  );
-
-  if (!data) return (
-    <div className="min-h-screen bg-[#020617] flex items-center justify-center p-6 text-center">
-      <div className="space-y-6">
-        <h1 className="text-4xl font-black text-white italic tracking-tighter">NODE NOT FOUND</h1>
-        <Link to="/" className="inline-block px-10 py-4 bg-white text-[#020617] rounded-2xl font-bold uppercase text-xs">Return to Alpha Hub</Link>
-      </div>
-    </div>
-  );
-
-  const score = data.score.toFixed(0);
-  const smartMoney = data.smartMoney.toFixed(1);
-  const desc = `Get the institutional 100-point audit for ${symbol}. Audit Score: ${score}, Smart Money: ${smartMoney}%, Model Projection: +${data.upside}%. Verified logic by MarketBeacon Pro.`;
-
-  const handleShare = () => {
-    if (navigator.share) {
-      navigator.share({
-        title: `MarketBeacon Pro: ${symbol} Institutional Analysis`,
-        text: `Check out the institutional-grade 100-point audit for ${symbol} on MarketBeacon Pro.`,
-        url: window.location.href,
-      });
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      toast('Link copied to clipboard!');
-    }
+  const share = async () => {
+    const shareData = { title: `${symbol} stock research | MarketBeacon Pro`, text: `Review the rules-based research report for ${symbol}.`, url: window.location.href };
+    try {
+      if (navigator.share) await navigator.share(shareData);
+      else { await navigator.clipboard.writeText(window.location.href); toast.success('Report link copied'); }
+    } catch (error) { if ((error as Error).name !== 'AbortError') toast.error('Could not share this report'); }
   };
 
-  return (
-    <div className="min-h-screen bg-[#020617] text-slate-200 selection:bg-cyan-500/30 font-sans flex flex-col overflow-hidden animate-fade-in">
-      <SEO title={`${symbol} Fundamental Audit`} description={desc} url={`/analysis/${symbol}`} image={`https://marketbeaconpro.com/api/og/${symbol}`} />
-      <Helmet>
-        <script type="application/ld+json">{JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'InvestmentPortfolio',
-          name: `MarketBeacon Institutional Analysis: ${symbol}`,
-          description: `Professional fundamental audit and strategy matrix for ${symbol}`,
-          provider: { '@type': 'Organization', name: 'MarketBeacon Pro' },
-          aggregateRating: { '@type': 'AggregateRating', ratingValue: data.score, bestRating: '100', worstRating: '0', ratingCount: RATING_COUNT },
-          mainEntityOfPage: { '@type': 'WebPage', '@id': `https://marketbeaconpro.com/analysis/${symbol}` },
-        })}</script>
-      </Helmet>
-      <OrganizationSchema />
-      <BreadcrumbSchema items={[
-        { label: 'Home', href: '/' },
-        { label: `${symbol} Analysis`, href: `/analysis/${symbol}` }
-      ]} />
-      
-      {/* Visual Design Layer */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
-        <div className="absolute top-[-5%] right-[-5%] w-[40%] h-[40%] bg-blue-600/5 blur-[120px] rounded-full" />
-        <div className="absolute bottom-[-10%] left-[-10%] w-[50%] h-[50%] bg-indigo-900/5 blur-[150px] rounded-full" />
-      </div>
+  if (loading) return <div className="min-h-[70vh] bg-slate-50 px-4 py-12" aria-busy="true"><div className="mx-auto max-w-7xl animate-pulse"><div className="h-5 w-44 rounded bg-slate-200"/><div className="mt-10 h-44 rounded-[2rem] bg-slate-200"/><div className="mt-6 grid gap-5 md:grid-cols-3"><div className="h-52 rounded-3xl bg-slate-200"/><div className="h-52 rounded-3xl bg-slate-200"/><div className="h-52 rounded-3xl bg-slate-200"/></div><p className="mt-6 text-center text-sm font-semibold text-slate-500">Loading {symbol} research…</p></div></div>;
 
-      {/* Premium Header */}
-      <nav className="border-b border-white/5 bg-[#0f172a]/60 backdrop-blur-xl shrink-0 z-50 px-6 py-4">
-        <div className="max-w-[1440px] mx-auto flex items-center justify-between">
-          <Link to="/" className="flex items-center transition-all hover:opacity-90 active:scale-95">
-            <BrandLogo variant="dark" size={28} />
-          </Link>
-          <button 
-            onClick={handleShare}
-            className="p-3 bg-white/5 border border-white/10 rounded-2xl text-slate-500 hover:text-white hover:bg-white/10 transition-all"
-          >
-            <Share2 className="w-5 h-5" />
-          </button>
+  if (!data) return <div className="min-h-[70vh] bg-slate-50 px-4 py-16"><div className="mx-auto max-w-xl rounded-[2rem] border border-slate-200 bg-white p-7 text-center shadow-sm sm:p-10"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100"><AlertTriangle className="h-7 w-7 text-amber-700"/></span><h1 className="mt-5 text-2xl font-black">Stock report unavailable</h1><p className="mt-3 text-sm leading-6 text-slate-600">{loadError || 'Choose a stock to open its research report.'}</p><div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row"><Link to="/check" className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white"><Search className="h-4 w-4"/>Search another stock</Link>{symbol && <button onClick={fetchData} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700"><RefreshCw className="h-4 w-4"/>Try again</button>}</div></div></div>;
+
+  const score = Number(data.score || 0);
+  const [scoreLabel, scoreText, tone] = scoreMeaning(score);
+  const scoreClasses: Record<string, string> = { emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200', blue: 'bg-blue-50 text-blue-800 border-blue-200', amber: 'bg-amber-50 text-amber-800 border-amber-200', rose: 'bg-rose-50 text-rose-800 border-rose-200' };
+  const fundamentals = [
+    ['P/E ratio', number(data.fundamentals?.peRatio), 'Price relative to reported earnings'],
+    ['ROE', percent(data.fundamentals?.returnOnEquity), 'Return generated on shareholder equity'],
+    ['ROCE', percent(data.fundamentals?.roce), 'Return generated on capital employed'],
+    ['Net debt / equity', number(data.fundamentals?.debtToEquity, 2), 'Balance-sheet leverage'],
+    ['Market capitalisation', crore(data.fundamentals?.marketCap), 'Company size at current market value'],
+    ['Reported net profit', reportedCrore(data.fundamentals?.netProfit), 'Latest profit value available in the source data'],
+    ['Promoter holding', percent(data.fundamentals?.promoterHolding), 'Latest reported promoter ownership'],
+    ['Promoter pledge', percent(data.fundamentals?.pledgePct), 'Promoter shares pledged as security'],
+  ];
+  const description = `${symbol} rules-based stock research report: audit score ${score}/100, current price ${money(data.price)} and latest reported ownership and fundamental metrics.`;
+  const riskTone = data.risk === 'LOW'
+    ? 'border-emerald-300/40 bg-emerald-400/15 text-emerald-100'
+    : data.risk === 'HIGH'
+      ? 'border-rose-300/40 bg-rose-400/15 text-rose-100'
+      : 'border-amber-300/40 bg-amber-400/15 text-amber-100';
+
+  return <div className="min-h-screen bg-slate-50 text-slate-950">
+    <SEO title={`${symbol} Stock Research Report`} description={description} url={`/analysis/${symbol}`} image={`https://marketbeaconpro.com/api/og/${symbol}`} />
+    <OrganizationSchema />
+    <BreadcrumbSchema items={[{ label: 'Stock search', href: '/check' }, { label: `${symbol} report`, href: `/analysis/${symbol}` }]} />
+
+    <main className="mx-auto max-w-7xl px-4 py-6 pb-14 sm:px-6 lg:px-8">
+      <div className="flex items-center justify-between gap-4"><Breadcrumbs items={[{ label: 'Stock search', href: '/check' }, { label: `${symbol} report` }]}/><button type="button" onClick={share} aria-label="Share this report" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-emerald-300"><Share2 className="h-4 w-4"/> <span className="hidden sm:inline">Share report</span></button></div>
+
+      <section className="relative mt-6 overflow-hidden rounded-[2rem] bg-slate-950 p-6 text-white shadow-xl sm:p-8 lg:p-10">
+        <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_85%_10%,rgba(16,185,129,.25),transparent_30%)]"/>
+        <div className="relative grid gap-8 lg:grid-cols-[1fr_auto] lg:items-center">
+          <div><div className="flex flex-wrap items-center gap-2.5"><span className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/40 bg-sky-400/15 px-3 py-1.5 text-xs font-bold text-sky-100"><span className="text-sky-300">Company size</span><span>{data.basket || 'Unclassified'}</span></span><span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold ${riskTone}`}><span className="opacity-75">Model risk</span><span>{data.risk || 'Unrated'}</span></span></div><div className="mt-5 flex flex-wrap items-end gap-x-5 gap-y-2"><h1 className="text-4xl font-black tracking-tight sm:text-6xl">{data.symbol}</h1><div className="pb-1"><p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Current market price</p><p className="mt-1 text-2xl font-black">{money(data.price)}</p></div></div><p className="mt-4 max-w-2xl text-sm leading-6 text-slate-300">A rules-based summary of business quality, valuation, ownership and active strategy conditions. Review the evidence together rather than relying on one score.</p><DataFreshnessBadge lastUpdated={data.lastUpdated} size="sm" className="mt-5"/></div>
+          <div className="flex gap-3"><Link to={`/charts?symbol=${data.symbol}&return=/analysis/${data.symbol}`} className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-black text-slate-950 hover:bg-emerald-300"><BarChart3 className="h-4 w-4"/>Open chart</Link><Link to={`/stock/${data.symbol}`} className="inline-flex items-center gap-2 rounded-xl border border-slate-600 bg-slate-800 px-4 py-3 text-sm font-bold text-slate-100 hover:bg-slate-700">Full data<ExternalLink className="h-4 w-4"/></Link></div>
         </div>
-      </nav>
+      </section>
 
-      {/* Main Single Page Layout Container */}
-      <main className="relative z-10 max-w-[1440px] w-full mx-auto px-6 py-6 lg:h-[calc(100vh-80px)] flex flex-col justify-between overflow-hidden flex-1">
-        <div className="mb-4 shrink-0">
-          <Breadcrumbs items={[
-            { label: 'Home', href: '/' },
-            { label: `${symbol} Analysis` }
-          ]} />
-        </div>
+      <section className="mt-6 grid gap-5 lg:grid-cols-[.8fr_1.2fr]">
+        <article className={`rounded-3xl border p-6 ${scoreClasses[tone]}`}><p className="text-xs font-black uppercase tracking-[.16em]">Fundamental audit score</p><div className="mt-3 flex items-end gap-3"><strong className="text-5xl font-black leading-none">{score}</strong><span className="pb-1 text-lg font-bold">/100 · {scoreLabel}</span></div><div className="mt-5 h-2 overflow-hidden rounded-full bg-white/70"><div className="h-full rounded-full bg-current" style={{ width: `${Math.max(0, Math.min(100, score))}%` }}/></div><p className="mt-4 text-sm leading-6">{scoreText}</p></article>
+        <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-[.16em] text-slate-500">Reported ownership</p><h2 className="mt-2 text-xl font-black">Promoter + FII + DII holding</h2></div><ShieldCheck className="h-7 w-7 text-emerald-600"/></div><div className="mt-5 flex items-end gap-3"><strong className="text-4xl font-black">{percent(data.smartMoney)}</strong><span className="pb-1 text-sm text-slate-500">latest available reporting period</span></div><p className="mt-4 text-sm leading-6 text-slate-600">This combines reported holdings. It does not prove future buying, conviction or price direction.</p></article>
+      </section>
 
-        {/* Two Column Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch flex-1 overflow-hidden min-h-0">
-          
-          {/* Left Column: Hero & AI Panel (45%) */}
-          <div className="lg:col-span-5 flex flex-col justify-start space-y-6 overflow-y-auto pr-2 min-h-0 h-full">
-            {/* COMPACT HERO SECTION */}
-            <div className="space-y-4 shrink-0">
-              <div className="flex items-center justify-between">
-                <div className="inline-flex items-center space-x-2 px-3 py-1 bg-cyan-500/10 rounded-full border border-cyan-500/20">
-                  <span className="w-1.5 h-1.5 bg-cyan-500 rounded-full shadow-[0_0_8px_#22d3ee]" />
-                  <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">{data.basketName || data.basket} Node Audit</span>
-                </div>
-              </div>
-              
-              <div className="flex items-baseline gap-4 flex-wrap">
-                <h1 className="text-5xl lg:text-6xl font-black text-white italic tracking-tighter leading-none">{data.symbol}</h1>
-                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest italic opacity-60">Verified Institutional Deep-Node Analysis</p>
-              </div>
+      <section className="mt-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-black uppercase tracking-[.16em] text-emerald-700">Key fundamentals</p><h2 className="mt-2 text-2xl font-black">Read the numbers with context</h2></div><p className="text-xs text-slate-500">Missing source values appear as “Not available”.</p></div><div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{fundamentals.map(([label, value, helper]) => <div key={label} className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-bold text-slate-500">{label}</p><p className="mt-2 text-xl font-black text-slate-950">{value}</p><p className="mt-2 text-xs leading-5 text-slate-500">{helper}</p></div>)}</div><div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">P/E median: 3Y {number(data.fundamentals?.peMedians?.pe3Y)} · 5Y {number(data.fundamentals?.peMedians?.pe5Y)} · 10Y {number(data.fundamentals?.peMedians?.pe10Y)}. Compare the current P/E with its own history; a lower number is not automatically better.</div></section>
 
-              {/* 3 Stats Grid */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="p-4 bg-[#0f172a]/40 border border-white/5 rounded-2xl relative overflow-hidden group">
-                  <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block">Audit Score</span>
-                  <div className={`text-3xl font-black italic tracking-tighter mt-1 ${data.score >= 70 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {data.score}
-                  </div>
-                </div>
+      <section className="mt-6 grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
+        <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><div className="flex items-start justify-between"><div><p className="text-xs font-black uppercase tracking-[.16em] text-emerald-700">Current signals</p><h2 className="mt-2 text-2xl font-black">Strategy conditions</h2></div><TrendingUp className="h-7 w-7 text-emerald-600"/></div><p className="mt-3 text-sm leading-6 text-slate-600">A condition means the rule is currently triggered. It does not mean the stock must be bought.</p><div className="mt-5 space-y-3">{data.strategies?.length ? data.strategies.map((strategy: any) => <div key={strategy.id || strategy.name} className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 p-4"><span className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100"><CheckCircle2 className="h-5 w-5 text-emerald-700"/></span><span><b className="block text-sm">{strategy.name}</b><small className="text-slate-500">Condition currently met</small></span></span><ChevronRight className="h-4 w-4 text-slate-400"/></div>) : <div className="rounded-2xl bg-slate-50 p-6 text-center"><Clock3 className="mx-auto h-7 w-7 text-slate-400"/><p className="mt-3 text-sm font-bold">No strategy condition is active</p><p className="mt-1 text-xs text-slate-500">The stock can still be researched; it simply has no current model trigger.</p></div>}</div></article>
 
-                <div className="p-4 bg-[#0f172a]/40 border border-white/5 rounded-2xl">
-                  <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block">Holding</span>
-                  <div className="text-3xl font-black text-white italic tracking-tighter mt-1">{data.smartMoney?.toFixed(1)}%</div>
-                </div>
+        <article className="relative overflow-hidden rounded-3xl bg-slate-950 p-5 text-white shadow-sm sm:p-7"><div className="flex items-start justify-between"><div><p className="text-xs font-black uppercase tracking-[.16em] text-emerald-300">Strategy levels</p><h2 className="mt-2 text-2xl font-black">A–D reference ladder</h2></div>{hasStrategyAccess ? <Target className="h-7 w-7 text-emerald-300"/> : <Lock className="h-7 w-7 text-slate-400"/>}</div>{hasStrategyAccess ? <div className="mt-5 grid grid-cols-2 gap-3">{(['a','b','c','d'] as const).map(level => <div key={level} className="rounded-2xl border border-white/10 bg-white/[.06] p-4"><p className="text-xs font-bold uppercase text-emerald-300">Level {level}</p><p className="mt-2 text-xl font-black">{money(data.abcd?.[level]?.price, 0)}</p><p className="mt-1 text-xs text-slate-400">{data.abcd?.[level]?.date ? new Date(data.abcd[level].date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not triggered'}</p></div>)}</div> : <div className="mt-5 rounded-2xl border border-white/10 bg-white/[.06] p-5"><p className="text-sm leading-6 text-slate-300">Detailed entry levels are part of the paid strategy workspace. The public fundamentals and active strategy names remain visible above.</p>{user ? <button onClick={() => setShowUpgrade(true)} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-black text-slate-950"><Sparkles className="h-4 w-4"/>View upgrade options</button> : <Link to={`/login?return=/analysis/${symbol}`} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-black text-slate-950">Sign in to check access<ArrowRight className="h-4 w-4"/></Link>}<Link to="/license-desk" className="mt-3 block text-center text-xs font-bold text-slate-300 hover:text-white">Compare plans</Link></div>}<p className="mt-5 text-xs leading-5 text-slate-400">Levels are model references, not instructions, guarantees or promised returns.</p></article>
+      </section>
 
-                <div className="p-4 bg-[#0f172a]/40 border border-white/5 rounded-2xl">
-                  <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block">Target</span>
-                  <div className="text-3xl font-black text-indigo-400 italic tracking-tighter mt-1">+{data.upside}%</div>
-                </div>
-              </div>
-            </div>
+      <section className="mt-6 flex flex-col gap-4 rounded-3xl border border-amber-200 bg-amber-50 p-5 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"/><div><h2 className="text-sm font-black text-amber-950">Use this report as research evidence</h2><p className="mt-1 text-xs leading-5 text-amber-900">MarketBeacon Pro is not a SEBI-registered investment adviser. Market prices and company data can change; verify the latest exchange disclosures before making a financial decision.</p></div></div><Link to="/check" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-amber-300 bg-white px-4 py-3 text-sm font-bold text-amber-950"><ArrowLeft className="h-4 w-4"/>Check another stock</Link></section>
+    </main>
 
-            {/* AI PANEL (Fits comfortably in height) */}
-            <div className="flex-1 min-h-0">
-              <AiSuggestionPublicPanel symbol={symbol || ''} />
-            </div>
-          </div>
-
-          {/* Right Column: Strategy Nodes, Related Assets, Footer (55%) */}
-          <div className="lg:col-span-7 relative bg-[#0a0f1d]/50 border border-white/5 rounded-[2.5rem] overflow-hidden flex flex-col h-full min-h-0">
-            <div className={`flex-1 overflow-y-auto p-8 space-y-8 transition-all duration-300 min-h-0 ${!isProOrAbove ? 'filter blur-[8px] pointer-events-none select-none opacity-40' : ''}`}>
-              
-              {/* STRATEGY NODES */}
-              <section className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-2xl font-black text-white italic tracking-tighter">Active Strategy <span className="text-cyan-500">Nodes.</span></h2>
-                  <span className="text-[10px] text-slate-500 uppercase tracking-wider">v12.0</span>
-                </div>
-
-                <div className="space-y-3">
-                  {data.strategies?.length > 0 ? (
-                    data.strategies.map((strat: any, i: number) => (
-                      <div key={i} className="p-5 bg-cyan-600/5 border border-cyan-500/20 rounded-2xl shadow-lg space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-4">
-                            <div className="w-10 h-10 bg-cyan-500/10 rounded-xl flex items-center justify-center text-cyan-400">
-                              <Zap className="w-5 h-5" />
-                            </div>
-                            <span className="text-md font-black text-white uppercase tracking-tighter italic">{strat.name}</span>
-                          </div>
-                          <span className="px-4 py-1 bg-emerald-500 text-[#020617] text-[10px] font-bold rounded-lg italic tracking-wider">ACTIVE FLOOR</span>
-                        </div>
-                        {/* Strategy Details */}
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-cyan-500/10">
-                          {strat.entryPrice && (
-                            <div className="text-center">
-                              <span className="text-[8px] font-bold text-slate-500 uppercase tracking-wider block">Entry</span>
-                              <span className="text-sm font-black text-emerald-400 italic">₹{Math.round(strat.entryPrice).toLocaleString('en-IN')}</span>
-                            </div>
-                          )}
-                          {strat.target && (
-                            <div className="text-center">
-                              <span className="text-[8px] font-bold text-slate-500 uppercase tracking-wider block">Target</span>
-                              <span className="text-sm font-black text-blue-400 italic">₹{Math.round(strat.target).toLocaleString('en-IN')}</span>
-                            </div>
-                          )}
-                          {strat.abcd?.a?.price && (
-                            <div className="text-center">
-                              <span className="text-[8px] font-bold text-slate-500 uppercase tracking-wider block">Tranche A</span>
-                              <span className="text-sm font-black text-slate-300 italic">₹{Math.round(strat.abcd.a.price).toLocaleString('en-IN')}</span>
-                            </div>
-                          )}
-                          {strat.abcd?.d?.price && (
-                            <div className="text-center">
-                              <span className="text-[8px] font-bold text-slate-500 uppercase tracking-wider block">Tranche D</span>
-                              <span className="text-sm font-black text-slate-300 italic">₹{Math.round(strat.abcd.d.price).toLocaleString('en-IN')}</span>
-                            </div>
-                          )}
-                          {strat.reason && (
-                            <div className="col-span-full">
-                              <span className="text-[8px] font-bold text-slate-500 uppercase tracking-wider block">Reason</span>
-                              <span className="text-[10px] text-slate-400">{strat.reason}</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="p-8 bg-white/[0.01] border border-white/5 rounded-2xl flex items-center justify-center flex-col space-y-3 text-center">
-                      <Clock className="w-8 h-8 text-slate-700" />
-                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Monitoring for institutional activity...</p>
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              {/* RELATED ASSETS */}
-              <section className="space-y-4">
-                <h2 className="text-2xl font-black text-white italic tracking-tighter">Related <span className="text-cyan-500">Assets.</span></h2>
-                <div className="grid grid-cols-2 gap-4">
-                  {["HDFCBANK", "INFY", "RELAXO", "TCS"].filter(s => s !== symbol).slice(0, 4).map((sym) => (
-                    <Link 
-                      key={sym} 
-                      to={`/analysis/${sym}`}
-                      className="p-5 bg-[#0f172a]/20 border border-white/5 rounded-2xl hover:bg-white/[0.04] hover:border-cyan-500/30 transition-all group"
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-lg font-black text-white italic tracking-tighter group-hover:text-cyan-400 transition-colors leading-none">{sym}</span>
-                        <ArrowUpRight className="w-4 h-4 text-slate-700 group-hover:text-cyan-400 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-                      </div>
-                      <div className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Institutional Audit</div>
-                    </Link>
-                  ))}
-                </div>
-              </section>
-
-              {/* Footer */}
-              <footer className="pt-6 border-t border-white/5 text-center">
-                <p className="text-[9px] font-bold text-slate-600 uppercase tracking-wider leading-relaxed max-w-lg mx-auto italic opacity-75">
-                  MarketBeacon Pro is a quantitative research tool for educational purposes only.
-                  We are NOT a SEBI-registered Investment Adviser.
-                  Investments in securities market are subject to market risks.
-                </p>
-              </footer>
-            </div>
-
-            {/* Lock Overlay inside Right Column */}
-            {!isProOrAbove && (
-              <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#020617]/55 backdrop-blur-[6px] p-6">
-                <div className="bg-[#0f172a]/95 text-white rounded-[2rem] p-6 max-w-sm w-full shadow-2xl border border-white/5 text-center space-y-5 animate-in fade-in zoom-in-95 duration-200">
-                   <div className="mx-auto w-12 h-12 bg-cyan-500/10 border border-cyan-500/20 rounded-full flex items-center justify-center text-cyan-400 animate-pulse">
-                      <Lock className="w-5 h-5" />
-                   </div>
-                   
-                   <div className="space-y-1.5">
-                       <h3 className="text-lg font-bold uppercase tracking-tight text-white italic">PRO AUDIT LOCKED</h3>
-                      <p className="text-[10px] text-slate-500 leading-relaxed">
-                          Detailed strategy entry points, ABCD tranches, retest nodes and buy/sell execution levels for <span className="text-cyan-400 font-bold">{symbol}</span> are locked.
-                      </p>
-                   </div>
-
-                   <div className="space-y-3 pt-1">
-                      {user ? (
-                         <button 
-                           onClick={() => setShowUpgrade(true)}
-                            className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-400 hover:to-cyan-500 text-slate-950 rounded-xl font-bold uppercase tracking-wider text-[10px] hover:scale-[1.02] active:scale-95 transition-all shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2"
-                         >
-                            <Sparkles className="w-4 h-4 text-slate-950" /> Upgrade to Pro Execution
-                         </button>
-                      ) : (
-                         <Link 
-                           to="/login"
-                            className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-400 hover:to-cyan-500 text-slate-950 rounded-xl font-bold uppercase tracking-wider text-[10px] hover:scale-[1.02] active:scale-95 transition-all text-center block shadow-lg shadow-cyan-500/20"
-                         >
-                            Sign In to Unlock
-                         </Link>
-                      )}
-                      
-                      <Link 
-                        to="/license-desk"
-                        className="block text-[10px] font-bold text-slate-500 hover:text-white transition-colors uppercase tracking-wider"
-                      >
-                         Compare Plans & Pricing
-                      </Link>
-                   </div>
-
-                   <div className="border-t border-white/5 pt-4 space-y-3">
-                      <div className="bg-cyan-500/10 border border-cyan-500/20 rounded-xl p-3 text-center space-y-1">
-                          <span className="text-[10px] font-black text-cyan-400 uppercase tracking-wider block">🎁 Active Promotion Alert</span>
-                          <p className="text-[9.5px] text-slate-450 leading-relaxed">
-                             Redeem code <span className="text-white font-black">ALPHA7</span> to unlock 7-Day FREE Pro Access instantly.
-                          </p>
-                       </div>
-                      
-                      <div className="flex gap-2">
-                         <input 
-                           type="text" 
-                           placeholder="Enter voucher (e.g. ALPHA7)..."
-                           value={voucherCode}
-                           onChange={(e) => setVoucherCode(e.target.value)}
-                            className="flex-1 bg-slate-900 border border-slate-800 px-4 py-2.5 rounded-xl text-[10px] text-white outline-none focus:border-cyan-500"
-                         />
-                         <button
-                           onClick={handleRedeemVoucher}
-                           disabled={redeeming}
-                            className="px-4 py-2.5 bg-gradient-to-r from-white to-slate-100 hover:from-slate-100 hover:to-slate-200 text-slate-950 disabled:bg-slate-800 disabled:text-slate-650 rounded-xl text-[10px] transition-all"
-                         >
-                           {redeeming ? 'Apply...' : 'Apply'}
-                         </button>
-                      </div>
-
-                      {voucherError && (
-                         <p className="text-[10px] font-bold text-rose-500 uppercase tracking-wider">{voucherError}</p>
-                      )}
-
-                      <button 
-                         type="button"
-                         onClick={() => {
-                            setVoucherCode('ALPHA7');
-                            setVoucherError(null);
-                         }}
-                         className="text-[9px] text-cyan-400 hover:text-cyan-300 uppercase tracking-wider block mx-auto underline transition-colors"
-                      >
-                         Quick Apply: ALPHA7 (7-Day Trial)
-                      </button>
-                   </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </main>
-
-      <UpgradeModal 
-        isOpen={showUpgrade} 
-        onClose={() => setShowUpgrade(false)} 
-        requiredTier="pro" 
-        userEmail={user?.email} 
-      />
-      {showConfetti && <Confetti />}
-    </div>
-  );
+    <UpgradeModal isOpen={showUpgrade} onClose={() => setShowUpgrade(false)} requiredTier="pro" userEmail={user?.email}/>
+  </div>;
 };
 
 export default PublicAnalysisPage;

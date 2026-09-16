@@ -1,307 +1,141 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import BrandLogo from '../components/brand/BrandLogo';
-import { Search, ArrowRight, Activity, ShieldAlert, Target, ChevronRight, Sparkles } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight, BarChart3, Check, ChevronRight, CircleHelp, LoaderCircle, Search, ShieldCheck, SlidersHorizontal, Sparkles, Target } from 'lucide-react';
 import SEO from '../components/SEO';
 import { BASKETS } from '../data/stocks';
-import { safeJsonParse, getApiUrl } from '../lib/api-utils';
+import { getApiUrl, safeJsonParse } from '../lib/api-utils';
 import type { StockSearchResult } from '../types';
 
 const ALL_STOCKS = Array.from(new Set(Object.values(BASKETS).flat())).sort();
 const API_URL = getApiUrl();
+const POPULAR = ['RELIANCE', 'HDFCBANK', 'TCS', 'INFY', 'SBIN'];
+const cleanSymbol = (value: string) => value.trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
 
 const PublicStockCheck: React.FC = () => {
-  const [symbol, setSymbol] = useState('');
+  const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<StockSearchResult[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [isSearching, setIsSearching] = useState(false);
+  const [message, setMessage] = useState('');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const suggestionsRef = useRef<HTMLDivElement | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
-  // Auto-redirect if URL has query parameters (e.g. ?symbol=INFY or ?s=INFY)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const symParam = params.get('symbol') || params.get('s');
-    if (symParam && symParam.trim()) {
-      const cleanSym = symParam.trim().toUpperCase().replace('.NS', '');
-      navigate(`/analysis/${cleanSym}`, { replace: true });
-    }
+    const requested = params.get('symbol') || params.get('s');
+    if (requested?.trim()) navigate(`/analysis/${cleanSymbol(requested)}`, { replace: true });
   }, [navigate]);
 
-  // Handle clicks outside suggestion dropdown
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (suggestionsRef.current && !suggestionsRef.current.contains(event.target as Node)) {
-        setShowSuggestions(false);
-      }
+    const close = (event: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(event.target as Node)) setIsOpen(false);
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
   }, []);
 
-  useEffect(() => {
-    return () => debounceRef.current && clearTimeout(debounceRef.current);
-  }, []);
-
-  const onSearchChange = (val: string) => {
-    setSymbol(val);
+  useEffect(() => () => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    
-    if (val.trim().length >= 2) {
-      debounceRef.current = setTimeout(async () => {
-        try {
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 5000);
-          const res = await fetch(`${API_URL}/api/search/stock?q=${encodeURIComponent(val)}`, { signal: controller.signal });
-          clearTimeout(timeout);
-          const data = await safeJsonParse(res);
-          if (res.ok && data?.results) {
-            setSuggestions(data.results.slice(0, 8));
-            setSelectedIndex(0);
-            setShowSuggestions(true);
-            return;
-          }
-        } catch {}
-        
-        // Local fallback filter
-        const local = ALL_STOCKS.filter(s => s.toLowerCase().includes(val.toLowerCase())).slice(0, 8);
-        if (local.length > 0) {
-          setSuggestions(local.map(s => ({ symbol: s, baskets: [], strategies: [], price: 0, change: 0, peMedians: {} })));
-          setSelectedIndex(0);
-          setShowSuggestions(true);
-        } else {
-          setSuggestions([]);
-          setShowSuggestions(false);
+    requestRef.current?.abort();
+  }, []);
+
+  const searchStocks = (value: string) => {
+    setQuery(value.toUpperCase());
+    setMessage('');
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    requestRef.current?.abort();
+    if (value.trim().length < 2) {
+      setSuggestions([]); setIsOpen(false); setIsSearching(false); return;
+    }
+    setIsSearching(true); setIsOpen(true);
+    debounceRef.current = setTimeout(async () => {
+      const controller = new AbortController(); requestRef.current = controller;
+      try {
+        const timer = window.setTimeout(() => controller.abort(), 5000);
+        const response = await fetch(`${API_URL}/api/search/stock?q=${encodeURIComponent(value.trim())}`, { signal: controller.signal });
+        window.clearTimeout(timer);
+        const data = await safeJsonParse(response);
+        const remote = response.ok && Array.isArray(data?.results) ? data.results.slice(0, 7) : [];
+        const local = ALL_STOCKS.filter(stock => stock.toLowerCase().includes(value.trim().toLowerCase())).slice(0, 7);
+        const results = remote.length ? remote : local.map(stock => ({ symbol: stock, baskets: [], strategies: [], price: 0, change: 0, peMedians: {} }));
+        setSuggestions(results); setSelectedIndex(0);
+        setMessage(results.length ? '' : 'No matching symbol found. Check the spelling or enter a valid NSE/BSE symbol.');
+      } catch (error) {
+        if ((error as Error).name !== 'AbortError') {
+          const local = ALL_STOCKS.filter(stock => stock.toLowerCase().includes(value.trim().toLowerCase())).slice(0, 7);
+          setSuggestions(local.map(stock => ({ symbol: stock, baskets: [], strategies: [], price: 0, change: 0, peMedians: {} })));
+          setMessage(local.length ? '' : 'Search is taking longer than expected. Enter the exact symbol to continue.');
         }
-      }, 200);
-    } else {
-      setSuggestions([]);
-      setShowSuggestions(false);
-    }
+      } finally { if (!controller.signal.aborted) setIsSearching(false); }
+    }, 220);
   };
 
-  const handleSearch = (e?: React.FormEvent, symbolOverride?: string) => {
-    if (e) e.preventDefault();
-    const finalSym = symbolOverride || symbol;
-    if (!finalSym.trim()) return;
-    const cleanSym = finalSym.trim().toUpperCase().replace('.NS', '');
-    setSymbol(cleanSym);
-    setShowSuggestions(false);
-    navigate(`/analysis/${cleanSym}`);
+  const openAnalysis = (value = query) => {
+    const symbol = cleanSymbol(value);
+    if (!symbol) { setMessage('Enter a stock name or symbol first.'); return; }
+    setQuery(symbol); setIsOpen(false); navigate(`/analysis/${encodeURIComponent(symbol)}`);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!showSuggestions || suggestions.length === 0) return;
-
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setSelectedIndex(prev => (prev + 1) % suggestions.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSelectedIndex(prev => (prev - 1 + suggestions.length) % suggestions.length);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (suggestions[selectedIndex]) {
-        handleSearch(undefined, suggestions[selectedIndex].symbol);
-      }
-    } else if (e.key === 'Escape') {
-      setShowSuggestions(false);
-    }
+  const submitSearch = () => {
+    if (isOpen && suggestions[selectedIndex]) openAnalysis(suggestions[selectedIndex].symbol);
+    else openAnalysis();
   };
 
-  const trendingStocks = ['INFY', 'RELIANCE', 'TCS', 'HDFCBANK', 'TATAMOTORS', 'SBIN'];
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') { setIsOpen(false); return; }
+    if (!isOpen || !suggestions.length) return;
+    if (event.key === 'ArrowDown') { event.preventDefault(); setSelectedIndex(i => (i + 1) % suggestions.length); }
+    if (event.key === 'ArrowUp') { event.preventDefault(); setSelectedIndex(i => (i - 1 + suggestions.length) % suggestions.length); }
+    if (event.key === 'Enter' && suggestions[selectedIndex]) { event.preventDefault(); openAnalysis(suggestions[selectedIndex].symbol); }
+  };
 
-  return (
-    <div className="min-h-screen bg-[#020617] text-slate-200 selection:bg-cyan-500/30 font-sans flex flex-col justify-between">
-      <SEO 
-        title="Free Institutional Stock Audit Scanner" 
-        description="Verify any Indian stock ticker (NSE/BSE) to reveal its institutional health score, ownership matrix analysis, and breakout strategy metrics." 
-        url="/check" 
-      />
+  return <div className="bg-slate-50 text-slate-950">
+    <SEO title="Free Indian Stock Check" description="Search an NSE or BSE stock and review its fundamentals, ownership, strategy status, risk checks and research levels in one clear report." url="/check" />
+    <section className="relative overflow-hidden border-b border-slate-200 bg-white">
+      <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_12%_20%,rgba(16,185,129,.13),transparent_26%),radial-gradient(circle_at_88%_30%,rgba(59,130,246,.10),transparent_24%)]" />
+      <div className="relative mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:px-8 lg:py-20">
+        <div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800"><Sparkles className="h-3.5 w-3.5" /> Free stock research</div>
+          <h1 className="mt-5 max-w-2xl text-4xl font-black tracking-tight sm:text-5xl lg:text-6xl">Understand a stock before you act.</h1>
+          <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Search by company name or NSE/BSE symbol. See the important fundamentals, ownership data, strategy status and risk checks in one readable report.</p>
 
-      {/* Decorative Glow Elements */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
-        <div className="absolute top-[10%] left-[5%] w-[45%] h-[40%] bg-cyan-600/5 blur-[120px] rounded-full" />
-        <div className="absolute bottom-[10%] right-[5%] w-[45%] h-[40%] bg-indigo-900/5 blur-[150px] rounded-full" />
+          <div ref={searchRef} className="relative mt-8 max-w-2xl">
+            <form onSubmit={event => { event.preventDefault(); submitSearch(); }}>
+              <label htmlFor="stock-check-search" className="mb-2 block text-sm font-bold text-slate-800">Which stock do you want to check?</label>
+              <div className="flex items-center rounded-2xl border border-slate-300 bg-white p-2 shadow-[0_18px_55px_rgba(15,23,42,.10)] focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-100">
+                {isSearching ? <LoaderCircle className="ml-2 h-5 w-5 shrink-0 animate-spin text-emerald-600" /> : <Search className="ml-2 h-5 w-5 shrink-0 text-slate-400" />}
+                <input id="stock-check-search" value={query} onChange={e => searchStocks(e.target.value)} onFocus={() => query.trim().length >= 2 && setIsOpen(true)} onKeyDown={handleKeyDown} placeholder="Try RELIANCE, Infosys or HDFCBANK" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={isOpen} aria-controls="stock-check-results" aria-activedescendant={isOpen && suggestions[selectedIndex] ? `stock-option-${selectedIndex}` : undefined} className="min-w-0 flex-1 border-0 bg-transparent px-3 py-3 text-base font-semibold uppercase outline-none placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 sm:text-lg" />
+                <button type="submit" className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-slate-950 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200 sm:px-6"><span className="hidden sm:inline">View stock report</span><span className="sm:hidden">Check</span><ArrowRight className="h-4 w-4" /></button>
+              </div>
+            </form>
+            {isOpen && (isSearching || suggestions.length > 0 || message) && <div id="stock-check-results" role="listbox" className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 text-left shadow-2xl">
+              {isSearching && !suggestions.length && <div className="flex items-center gap-2 px-4 py-4 text-sm text-slate-600"><LoaderCircle className="h-4 w-4 animate-spin" /> Searching listed stocks…</div>}
+              {suggestions.map((item, index) => <button id={`stock-option-${index}`} role="option" aria-selected={index === selectedIndex} key={`${item.symbol}-${index}`} type="button" onMouseEnter={() => setSelectedIndex(index)} onClick={() => openAnalysis(item.symbol)} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-left transition ${index === selectedIndex ? 'bg-emerald-50 text-emerald-950' : 'hover:bg-slate-50'}`}><span><b className="block text-sm">{item.symbol}</b>{item.baskets?.[0] && <span className="mt-0.5 block text-xs text-slate-500">{item.baskets[0]}</span>}</span><span className="flex items-center gap-3 text-xs font-semibold text-slate-500">{item.price > 0 && `₹${item.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}<ChevronRight className="h-4 w-4" /></span></button>)}
+              {message && !isSearching && !suggestions.length && <div className="px-4 py-4 text-sm leading-6 text-slate-600">{message}</div>}
+            </div>}
+            <p aria-live="polite" className={`mt-2 min-h-5 text-sm ${message ? 'text-amber-700' : 'text-slate-500'}`}>{message}</p>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-2"><span className="mr-1 text-xs font-semibold text-slate-500">Popular:</span>{POPULAR.map(stock => <button key={stock} type="button" onClick={() => openAnalysis(stock)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-emerald-300 hover:text-emerald-800">{stock}</button>)}</div>
+        </div>
+
+        <div className="rounded-[2rem] border border-slate-200 bg-slate-950 p-5 text-white shadow-2xl sm:p-7">
+          <div className="flex items-center justify-between border-b border-white/10 pb-5"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-emerald-300">Your report explains</p><h2 className="mt-2 text-2xl font-black">One stock. One clear view.</h2></div><BarChart3 className="h-9 w-9 text-emerald-400" /></div>
+          <div className="mt-5 space-y-3">
+            {[[ShieldCheck, 'Business quality', 'Profitability, debt and operating strength.'], [SlidersHorizontal, 'Valuation context', 'Key ratios shown with context, not as isolated numbers.'], [Target, 'Strategy and levels', 'Active setup status and research levels in plain language.']].map(([Icon, title, body]) => { const RowIcon = Icon as React.ElementType; return <div key={String(title)} className="flex gap-3 rounded-2xl border border-white/10 bg-white/[.06] p-4"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-400/15"><RowIcon className="h-5 w-5 text-emerald-300" /></span><div><h3 className="font-bold">{String(title)}</h3><p className="mt-1 text-sm leading-6 text-slate-300">{String(body)}</p></div></div>; })}
+          </div>
+          <div className="mt-5 flex items-start gap-2 rounded-2xl bg-amber-300/10 px-4 py-3 text-xs leading-5 text-amber-100"><CircleHelp className="mt-0.5 h-4 w-4 shrink-0" />The report supports research decisions. It is educational information, not a buy or sell recommendation.</div>
+        </div>
       </div>
+    </section>
 
-      {/* Navigation */}
-      <header className="border-b border-white/5 bg-[#0f172a]/40 backdrop-blur-xl sticky top-0 z-50 px-6 py-4">
-        <div className="max-w-[1440px] mx-auto flex items-center justify-between">
-          <Link to="/" className="flex items-center transition-all hover:opacity-90 active:scale-95">
-            <BrandLogo variant="dark" size={28} />
-          </Link>
-          <Link 
-            to="/login" 
-            className="px-6 py-2.5 bg-white/5 border border-white/10 hover:border-white/20 rounded-2xl text-xs font-bold text-white uppercase tracking-wider transition-all hover:bg-white/10"
-          >
-            Sign In
-          </Link>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="relative z-10 max-w-4xl mx-auto px-6 py-16 flex-1 flex flex-col justify-center items-center text-center space-y-12">
-        <div className="space-y-4">
-          <div className="inline-flex items-center space-x-2 px-4 py-1.5 bg-cyan-500/10 rounded-full border border-cyan-500/20 mb-4">
-            <span className="w-1.5 h-1.5 bg-cyan-500 rounded-full shadow-[0_0_8px_#22d3ee]" />
-            <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Free Audit Tool</span>
-          </div>
-          <h1 className="text-4xl sm:text-6xl font-black text-white italic tracking-tighter leading-none">
-            INSTITUTIONAL <span className="text-cyan-500">AUDIT SCANNER.</span>
-          </h1>
-          <p className="text-slate-400 text-sm sm:text-base font-medium max-w-2xl mx-auto tracking-wide">
-            Type any NSE/BSE stock ticker (e.g. INFY, RELIANCE) to run a 100-point structural health audit and evaluate institutional accumulation levels.
-          </p>
-        </div>
-
-        {/* Search Bar with Autocomplete Dropdown */}
-        <div className="w-full max-w-2xl relative" ref={suggestionsRef}>
-          <form onSubmit={(e) => handleSearch(e)} className="relative group">
-            <div className="absolute -inset-0.5 bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-3xl blur opacity-30 group-hover:opacity-50 transition-all duration-300" />
-            <div className="relative flex items-center bg-[#0b0f19] border border-white/10 rounded-3xl p-2.5 shadow-2xl">
-              <Search className="w-6 h-6 text-slate-500 ml-4 shrink-0" />
-              <input 
-                type="text" 
-                value={symbol}
-                onChange={(e) => onSearchChange(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="Search stock symbol... (e.g. RELIANCE)" 
-                className="w-full bg-transparent border-0 outline-none text-white px-4 py-3 placeholder:text-slate-650 text-base font-bold uppercase tracking-wider focus-visible:ring-0 focus-visible:outline-none"
-              />
-              <button 
-                type="submit"
-                className="px-6 py-3.5 bg-cyan-500 hover:bg-cyan-450 text-[#020617] rounded-2xl font-black text-xs uppercase tracking-wider flex items-center gap-2 hover:scale-[1.02] active:scale-95 transition-all shrink-0"
-              >
-                Scan <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </form>
-
-          {/* Autocomplete Dropdown List */}
-          {showSuggestions && suggestions.length > 0 && (
-            <div className="absolute left-0 right-0 top-full mt-3 bg-[#0d1324]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden text-left divide-y divide-white/5 max-h-72 overflow-y-auto no-scrollbar">
-              {suggestions.map((item, idx) => (
-                <button
-                  key={item.symbol}
-                  onClick={() => handleSearch(undefined, item.symbol)}
-                  className={`w-full px-6 py-4 flex items-center justify-between transition-all outline-none text-left ${
-                    idx === selectedIndex 
-                      ? 'bg-cyan-500/10 text-cyan-400 border-l-[4px] border-cyan-500 pl-5' 
-                      : 'text-slate-350 hover:bg-white/[0.02] hover:text-white border-l-[4px] border-transparent'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="font-black tracking-wider uppercase text-sm">{item.symbol}</span>
-                    {item.baskets && item.baskets.length > 0 && (
-                      <span className="px-2 py-0.5 bg-slate-900 border border-white/5 rounded text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                        {item.baskets[0]}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {item.price > 0 && (
-                      <span className="text-xs font-bold text-slate-500">₹{item.price.toFixed(2)}</span>
-                    )}
-                    <ChevronRight className={`w-4 h-4 transition-transform ${idx === selectedIndex ? 'translate-x-1 text-cyan-400' : 'text-slate-650'}`} />
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Trending Stock Badges */}
-        <div className="space-y-3">
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-widest block">Popular Scans</span>
-          <div className="flex flex-wrap justify-center gap-2 max-w-lg">
-            {trendingStocks.map((sym) => (
-              <button 
-                key={sym}
-                onClick={() => navigate(`/analysis/${sym}`)}
-                className="px-4 py-2 bg-white/[0.03] border border-white/5 hover:border-cyan-500/30 hover:bg-cyan-500/5 text-slate-400 hover:text-cyan-400 rounded-xl text-xs font-bold transition-all hover:scale-[1.03] active:scale-95"
-              >
-                {sym}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Marketing Campaigns Section */}
-        <div className="w-full max-w-2xl bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-indigo-500/10 border border-white/5 rounded-3xl p-6 text-left space-y-4 shadow-xl">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-cyan-400" />
-            <h3 className="text-xs font-black text-white uppercase tracking-wider">Active Promotional Channels</h3>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Promo 1: Telegram Channel */}
-            <div className="p-4 bg-[#080d1a]/60 border border-white/5 rounded-2xl flex flex-col justify-between space-y-2">
-              <div>
-                <span className="text-[9px] font-bold text-cyan-400 uppercase tracking-widest block mb-1">Telegram Community Bot</span>
-                <h4 className="text-xs font-bold text-white uppercase tracking-wider">Group Ticker Audit</h4>
-                <p className="text-[10px] text-slate-500 mt-1 leading-relaxed">
-                  Query real-time stock audits inside our community channel using the `/audit {"<ticker>"}` command.
-                </p>
-              </div>
-              <a 
-                href="https://t.me/+bANpkxNzTvdmYmI9" 
-                target="_blank" 
-                rel="noreferrer"
-                className="text-[10px] font-black text-cyan-400 hover:text-cyan-300 uppercase tracking-wider flex items-center gap-1 mt-2 w-max"
-              >
-                Join Channel <ChevronRight className="w-3.5 h-3.5" />
-              </a>
-            </div>
-
-            {/* Promo 2: Weekly Newsletter Wrap */}
-            <div className="p-4 bg-[#080d1a]/60 border border-white/5 rounded-2xl flex flex-col justify-between space-y-2">
-              <div>
-                <span className="text-[9px] font-bold text-indigo-400 uppercase tracking-widest block mb-1">Weekly Market Wrap</span>
-                <h4 className="text-xs font-bold text-white uppercase tracking-wider">Friday Breakout newsletter</h4>
-                <p className="text-[10px] text-slate-500 mt-1 leading-relaxed">
-                  Receive the top 5 high-momentum breakout corridors and structural summaries delivered post-market close.
-                </p>
-              </div>
-              <Link 
-                to="/login"
-                className="text-[10px] font-black text-indigo-400 hover:text-indigo-300 uppercase tracking-wider flex items-center gap-1 mt-2 w-max"
-              >
-                Subscribe Now <ChevronRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        {/* Marketing Features Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-3xl pt-10 border-t border-white/5">
-          <div className="flex flex-col items-center p-6 bg-white/[0.01] rounded-2xl border border-white/[0.03]">
-            <Activity className="w-8 h-8 text-cyan-400 mb-3" />
-            <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-1">Momentum Tracking</h4>
-            <p className="text-xs text-slate-500 leading-relaxed">Instantly verify if a stock has entered high-momentum buy corridors.</p>
-          </div>
-          <div className="flex flex-col items-center p-6 bg-white/[0.01] rounded-2xl border border-white/[0.03]">
-            <ShieldAlert className="w-8 h-8 text-rose-450 mb-3" />
-            <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-1">Risk Evaluation</h4>
-            <p className="text-xs text-slate-500 leading-relaxed">Check historical debt-to-equity and operational constraints.</p>
-          </div>
-          <div className="flex flex-col items-center p-6 bg-white/[0.01] rounded-2xl border border-white/[0.03]">
-            <Target className="w-8 h-8 text-indigo-400 mb-3" />
-            <h4 className="text-sm font-bold text-white uppercase tracking-wider mb-1">Target objectives</h4>
-            <p className="text-xs text-slate-500 leading-relaxed">Calculate mathematical projections and entry tranche guidelines.</p>
-          </div>
-        </div>
-      </main>
-
-      {/* Footer */}
-      <footer className="py-8 border-t border-white/5 text-center px-6 relative z-10 bg-[#020617]/80">
-        <p className="text-[10px] font-bold text-slate-600 uppercase tracking-[0.2em] leading-relaxed max-w-xl mx-auto italic">
-          MarketBeacon Pro is a quantitative research platform. We are NOT SEBI-registered advisers.
-          All audit scores are generated via pre-programmed mathematical models.
-        </p>
-      </footer>
-    </div>
-  );
+    <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+      <div className="grid gap-5 md:grid-cols-3">{[['1', 'Search the company', 'Use the stock name or exchange symbol. Suggestions help you pick the correct listed company.'], ['2', 'Read the evidence', 'Review the score with fundamentals, ownership, valuation and strategy conditions.'], ['3', 'Decide your next step', 'Open charts or deeper tools only when needed. No forced sign-up to start checking.']].map(([step, title, body]) => <article key={step} className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-sm font-black text-emerald-800">{step}</span><h2 className="mt-5 text-lg font-black">{title}</h2><p className="mt-2 text-sm leading-6 text-slate-600">{body}</p></article>)}</div>
+      <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-100 px-5 py-4 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between"><span className="flex items-center gap-2"><Check className="h-4 w-4 text-emerald-700" />Covers Indian equities available in the MarketBeacon research universe.</span><span>Data availability and calculation dates appear inside each report.</span></div>
+    </section>
+  </div>;
 };
 
 export default PublicStockCheck;

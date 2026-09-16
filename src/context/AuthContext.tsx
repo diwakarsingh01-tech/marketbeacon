@@ -21,6 +21,7 @@ interface AuthContextType {
   register: (email: string, pass: string, name: string) => Promise<void>;
   logout: () => void;
   refreshAuth: () => Promise<void>;
+  acceptSession: (data: any) => boolean;
   loading: boolean;
 }
 
@@ -33,38 +34,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('mb_token'));
   const [loading, setLoading] = useState(true);
 
-  const persistToken = (t: string | null) => {
-    if (t) {
-      localStorage.setItem('mb_token', t);
-    } else {
-      localStorage.removeItem('mb_token');
-    }
-    setToken(t);
-  };
-
   const logout = useCallback(() => {
     setUser(null);
-    persistToken(null);
-    localStorage.removeItem('mb_user');
+    setToken(null);
+    localStorage.removeItem('mb_token');
+    localStorage.removeItem('mb_has_pin');
+    localStorage.removeItem('mb_pin_email');
     fetch(`${API_URL}/api/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {});
+    window.location.href = '/';
+  }, []);
+
+  const acceptSession = useCallback((data: any): boolean => {
+    if (data.requiresTwoFactor && data.challengeToken) {
+      sessionStorage.setItem('mb_mfa_challenge', data.challengeToken);
+      window.location.assign('/login/verify');
+      return false;
+    }
+    if (!data.token || !data.user) throw new Error('Sign-in could not be completed. Please try again.');
+    localStorage.setItem('mb_token', data.token);
+    setToken(data.token);
+    setUser(data.user);
+    return true;
   }, []);
 
   const refreshAuth = useCallback(async () => {
-    const storedToken = localStorage.getItem('mb_token');
-    if (!storedToken) {
-      setLoading(false);
-      return;
-    }
     try {
+      const storedToken = localStorage.getItem('mb_token');
+      const headers: Record<string, string> = storedToken ? { 'Authorization': `Bearer ${storedToken}` } : {};
       const response = await fetch(`${API_URL}/api/auth/me`, {
-        headers: { 'Authorization': `Bearer ${storedToken}` }
+        signal: AbortSignal.timeout(12000),
+        credentials: 'include',
+        headers
       });
       const data = await safeJsonParse(response);
       if (response.ok && !data.error) {
         setUser(data.user || data);
-      } else {
-        setUser(null);
-        persistToken(null);
+        setToken(storedToken);
+      } else if (response.status === 401 || response.status === 403) {
+        setUser(null); setToken(null); localStorage.removeItem('mb_token');
       }
     } catch (e) {
       console.error('Auth refresh failed:', e);
@@ -79,8 +86,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (email: string, pass: string) => {
     const response = await fetch(`${API_URL}/api/auth/login`, {
+      signal: AbortSignal.timeout(15000),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ email, password: pass })
     });
 
@@ -89,15 +98,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(data.error || 'Login failed');
     }
 
-    setUser(data.user);
-    persistToken(data.token);
-    localStorage.setItem('mb_user', JSON.stringify(data.user));
+    acceptSession(data);
   };
 
   const googleLogin = async (credential: string) => {
     const response = await fetch(`${API_URL}/api/auth/google`, {
+      signal: AbortSignal.timeout(15000),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ token: credential })
     });
 
@@ -106,9 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(data.error || 'Google Login failed');
     }
 
-    setUser(data.user);
-    persistToken(data.token);
-    localStorage.setItem('mb_user', JSON.stringify(data.user));
+    acceptSession(data);
   };
 
   const sendMobileOtp = async (mobile: string) => {
@@ -137,15 +144,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(data.error || 'OTP verification failed');
     }
 
-    setUser(data.user);
-    persistToken(data.token);
-    localStorage.setItem('mb_user', JSON.stringify(data.user));
+    acceptSession(data);
   };
 
   const register = async (email: string, pass: string, name: string) => {
     const response = await fetch(`${API_URL}/api/auth/register`, {
+      signal: AbortSignal.timeout(15000),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ name, email, password: pass })
     });
 
@@ -154,13 +161,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(data.error || 'Registration failed');
     }
 
-    setUser(data.user);
-    persistToken(data.token);
-    localStorage.setItem('mb_user', JSON.stringify(data.user));
+    acceptSession(data);
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, register, googleLogin, sendMobileOtp, mobileVerify, logout, refreshAuth, loading }}>
+    <AuthContext.Provider value={{ user, token, login, register, googleLogin, sendMobileOtp, mobileVerify, logout, refreshAuth, acceptSession, loading }}>
       {children}
     </AuthContext.Provider>
   );

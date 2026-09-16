@@ -1,25 +1,20 @@
 import { validateBatch9 } from '../services/fundamentalAudit.js';
-import { calculateEnvelope, processShortEnvelope, calculateBollingerBand, calculateSMAStacking, calculate52WeekStrategy, calculateSRStrategy, calculateCupHandle, calculateSixtySevenFunda, calculateTwentyRallyRetest, calculateRHS } from '../strategies/index.js';
+import { calculateEnvelope, processShortEnvelope, calculateBollingerBand, calculateSMAStacking, calculate52WeekStrategy, calculateSRStrategy, calculateCupHandle, calculateSixtySevenFunda, calculateTwentyRallyRetest, calculateReverseHeadShoulders, calculateShortTermABCD } from '../strategies/index.js';
 
-export const runStrategyAnalysis = async (stratId: string, snap: any, marketCap: number, basketName: string = 'ALL') => {
+export const runStrategyAnalysis = async (stratId: string, snap: any, marketCap: number, basketName: string = 'ALL', precomputedAudit?: any) => {
     const isElite = basketName === 'Elite Basket';
     const isQuality = basketName === 'Quality Basket';
     const isGrowth = basketName === 'Growth Basket';
 
     // 🛡️ INSTITUTIONAL BASKET AUTHORIZATION
-    // Must stay in sync with STRATEGIES array in index.ts
-    // 🛡️ INSTITUTIONAL BASKET AUTHORIZATION
-    // Free-tier strategies apply broadly; pro/alpha strategies graduate by basket quality.
-    // Must stay in sync with STRATEGIES array in index.ts and frontend src/data/stocks.ts
     const authorizedBaskets: Record<string, string[]> = {
-        'ENVELOPE_LONG': ['Growth Basket', 'Quality Basket', 'Elite Basket'],
-        'ENVELOPE_SHORT': ['Growth Basket', 'Quality Basket', 'Elite Basket'],
-        'BOLLINGER': ['Growth Basket', 'Quality Basket', 'Elite Basket'],
-        '52W_HIGH_LOW': ['Quality Basket', 'Elite Basket'],
-        'SMA_BCD': ['Growth Basket', 'Quality Basket', 'Elite Basket'],
-
-        'CUP_HANDLE_ABCD': ['Growth Basket', 'Quality Basket', 'Elite Basket'],
-        'RHS_ABCD': ['Growth Basket', 'Quality Basket', 'Elite Basket'],
+        'ENVELOPE_LONG': ['Elite Basket'],
+        'ENVELOPE_SHORT': ['Elite Basket'],
+        'BOLLINGER': ['Elite Basket'],
+        '52W_HIGH_LOW': ['Elite Basket'],
+        'SMA_BCD': ['Elite Basket', 'Quality Basket'],
+        'CUP_HANDLE_ABCD': ['Elite Basket', 'Quality Basket'],
+        'REVERSE_HEAD_SHOULDERS': ['Elite Basket', 'Quality Basket'],
         'SR_STRATEGY': ['Elite Basket', 'Quality Basket', 'Growth Basket'],
         'TWENTY_RALLY_RETEST': ['Elite Basket', 'Quality Basket', 'Growth Basket'],
         'SIXTY_SEVEN_FUNDA': ['Elite Basket', 'Quality Basket', 'Growth Basket', 'Fallen Value Basket']
@@ -42,15 +37,17 @@ export const runStrategyAnalysis = async (stratId: string, snap: any, marketCap:
         case 'SR_STRATEGY': result = calculateSRStrategy(snap.quotes, snap.screener); break;
         case 'TWENTY_RALLY_RETEST': result = calculateTwentyRallyRetest(snap.quotes); break;
         case 'SIXTY_SEVEN_FUNDA': result = calculateSixtySevenFunda(snap.quotes, snap.screener); break;
-        case 'RHS_ABCD': result = calculateRHS(snap.quotes); break;
+        case 'REVERSE_HEAD_SHOULDERS': result = calculateReverseHeadShoulders(snap.quotes); break;
+        case 'SHORT_TERM_ABCD': result = calculateShortTermABCD(snap.quotes); break;
         default: return null;
     }
 
     if (result && result.isBuyZone) {
-      const sym = snap.sym || snap.symbol || '';
+      const sym = snap.sym || snap.symbol || snap.quote?.symbol || (snap.quotes && snap.quotes[0]?.symbol) || '';
       if (sym) {
         try {
-          const audit = await validateBatch9(sym, snap, basketName);
+          // Reuse a precomputed audit when the caller already ran one (avoids double CPU cost)
+          const audit = precomputedAudit || await validateBatch9(sym, snap, basketName);
           if (!audit.isPass) {
             return { isBuyZone: false, reason: `Fundamental Gate: ${audit.reason} (Score: ${audit.score})` };
           }

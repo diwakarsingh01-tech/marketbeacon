@@ -1,562 +1,109 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { 
-  Target, ShieldCheck, TrendingUp, ChevronRight, Activity, ArrowUpRight, Lock, Sparkles, ChevronDown, ChevronUp
-} from 'lucide-react';
-import { safeJsonParse, getApiUrl, getAuthHeaders } from '../lib/api-utils';
-import { useAuth } from '../context/AuthContext';
-import UpgradeModal from '../components/modals/UpgradeModal';
-import { Confetti } from '../components/ui/Confetti';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, BarChart3, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, ExternalLink, Lock, RefreshCw, Search, ShieldCheck, Sparkles, Target, TrendingUp } from 'lucide-react';
 import Breadcrumbs from '../components/ui/Breadcrumbs';
+import DataFreshnessBadge from '../components/ui/DataFreshnessBadge';
+import UpgradeModal from '../components/modals/UpgradeModal';
 import { BASKETS, STRATEGIES } from '../data/stocks';
-import AiSuggestionPanel from '../components/ai/AiSuggestionPanel';
+import { getApiUrl, safeJsonParse } from '../lib/api-utils';
+import { useAuth } from '../context/AuthContext';
 
 const API_URL = getApiUrl();
+const fmt = (value: unknown, digits = 1) => Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-IN', { maximumFractionDigits: digits }) : 'Not available';
+const pct = (value: unknown, digits = 1) => Number.isFinite(Number(value)) ? `${fmt(value, digits)}%` : 'Not available';
+const rupee = (value: unknown, digits = 2) => Number.isFinite(Number(value)) ? `₹${fmt(value, digits)}` : 'Not available';
+const crores = (value: unknown, rawRupees = false) => Number(value) > 0 ? `₹${fmt(rawRupees ? Number(value) / 10_000_000 : value, 0)} Cr` : 'Not available';
+
+type MetricProps = { label: string; value: string; note: string; tone?: 'neutral' | 'good' | 'warn' };
+const Metric = ({ label, value, note, tone = 'neutral' }: MetricProps) => <div className={`rounded-2xl border p-4 ${tone === 'good' ? 'border-emerald-200 bg-emerald-50' : tone === 'warn' ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}><p className="text-xs font-bold text-slate-500">{label}</p><p className="mt-2 text-xl font-black text-slate-950">{value}</p><p className="mt-2 text-xs leading-5 text-slate-500">{note}</p></div>;
 
 const StockFundamentalsPage: React.FC = () => {
-  const { symbol } = useParams<{ symbol: string }>();
+  const { symbol: routeSymbol } = useParams<{ symbol: string }>();
+  const symbol = (routeSymbol || '').trim().toUpperCase();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [backtestData, setBacktestData] = useState<any>(null);
-  const [backtestLoading, setBacktestLoading] = useState(false);
-  const [backtestLoaded, setBacktestLoaded] = useState(false);
-  const [expandedStrategy, setExpandedStrategy] = useState<string | null>(null);
-  
-  const { user } = useAuth();
+  const [error, setError] = useState('');
   const [showUpgrade, setShowUpgrade] = useState(false);
-  const [showConfetti, setShowConfetti] = useState(false);
-  const [voucherCode, setVoucherCode] = useState('');
-  const [redeeming, setRedeeming] = useState(false);
-  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [backtest, setBacktest] = useState<any>(null);
+  const [backtestLoading, setBacktestLoading] = useState(false);
+  const [backtestError, setBacktestError] = useState('');
+  const [expandedStrategy, setExpandedStrategy] = useState<string | null>(null);
+  const { user } = useAuth();
+  const hasPro = user?.tier === 'pro' || user?.tier === 'alpha';
 
-  const handleRedeemVoucher = async () => {
-    if (!voucherCode.trim()) return;
-    setRedeeming(true);
-    setVoucherError(null);
+  const loadFundamentals = async () => {
+    if (!symbol) { setLoading(false); return; }
+    setLoading(true); setError('');
     try {
-      const res = await fetch(`${API_URL}/api/user/redeem-voucher`, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          ...getAuthHeaders()
-        },
-        body: JSON.stringify({ code: voucherCode.trim().toUpperCase() })
-      });
-      const result = await safeJsonParse(res);
-      if (res.ok && !result.error) {
-        setShowConfetti(true);
-        setTimeout(() => {
-          window.location.reload();
-        }, 3000);
-      } else {
-        setVoucherError(result.error || 'Invalid voucher code.');
-      }
-    } catch (e) {
-      setVoucherError('Network error. Please try again.');
-    } finally {
-      setRedeeming(false);
-    }
+      const response = await fetch(`${API_URL}/api/stock-fundamentals?symbol=${encodeURIComponent(symbol)}`);
+      const result = await safeJsonParse(response);
+      if (!response.ok || result?.error) throw new Error(result?.error || 'Detailed research is unavailable for this stock.');
+      setData(result);
+    } catch (cause) {
+      setData(null); setError(cause instanceof Error ? cause.message : 'Detailed research could not be loaded.');
+    } finally { setLoading(false); }
   };
 
-  const userTier = user?.tier || 'free';
-  const isProOrAbove = userTier === 'pro' || userTier === 'alpha';
+  useEffect(() => { loadFundamentals(); }, [symbol]);
 
-  useEffect(() => {
-    const fetchFundamentals = async () => {
-      try {
-        const response = await fetch(`${API_URL}/api/stock-fundamentals?symbol=${symbol}&t=${Date.now()}`);
-        const result = await safeJsonParse(response);
-        if (response.ok && !result.error) setData(result);
-        else console.error('Fetch Error:', result.error);
-      } catch (e) { console.error('Failed to fetch', e); }
-      finally { setLoading(false); }
-    };
-    fetchFundamentals();
-  }, [symbol]);
+  const baskets = useMemo(() => Object.entries(BASKETS).filter(([, stocks]) => stocks.some(stock => stock.replace(/\.(NS|BO)$/i, '').toUpperCase() === symbol)).map(([name]) => name), [symbol]);
+  const applicableStrategies = useMemo(() => STRATEGIES.filter(strategy => strategy.baskets.some(basket => baskets.includes(basket))), [baskets]);
 
   const loadBacktest = async () => {
-    setBacktestLoading(true);
+    if (!hasPro) { setShowUpgrade(true); return; }
+    setBacktestLoading(true); setBacktestError('');
     try {
-      const res = await fetch(`${API_URL}/api/backtest/history?symbol=${symbol}&t=${Date.now()}`);
-      const result = await safeJsonParse(res);
-      if (res.ok && !result.error) setBacktestData(result);
-    } catch (e) { console.error('Backtest fetch failed', e); }
-    finally { setBacktestLoading(false); setBacktestLoaded(true); }
+      const response = await fetch(`${API_URL}/api/backtest/history?symbol=${encodeURIComponent(symbol)}`);
+      const result = await safeJsonParse(response);
+      if (!response.ok || result?.error) throw new Error(result?.error || 'Backtest is unavailable.');
+      setBacktest(result);
+    } catch (cause) { setBacktestError(cause instanceof Error ? cause.message : 'Backtest could not be loaded.'); }
+    finally { setBacktestLoading(false); }
   };
 
-  if (loading) return (
-    <div className="flex-1 flex items-center justify-center min-h-screen bg-[var(--bg-primary)]">
-      <div className="w-10 h-10 border-4 border-[var(--border-primary)] border-t-blue-500 rounded-full animate-spin" />
-    </div>
-  );
+  if (loading) return <div className="min-h-[70vh] bg-slate-50 px-4 py-10" aria-busy="true"><div className="mx-auto max-w-7xl animate-pulse"><div className="h-40 rounded-[2rem] bg-slate-200"/><div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[1,2,3,4].map(i => <div key={i} className="h-32 rounded-2xl bg-slate-200"/>)}</div><div className="mt-5 h-80 rounded-3xl bg-slate-200"/></div></div>;
+  if (!data) return <div className="min-h-[70vh] bg-slate-50 px-4 py-16"><div className="mx-auto max-w-xl rounded-[2rem] border border-slate-200 bg-white p-8 text-center shadow-sm"><AlertTriangle className="mx-auto h-10 w-10 text-amber-600"/><h1 className="mt-5 text-2xl font-black">Detailed report unavailable</h1><p className="mt-3 text-sm leading-6 text-slate-600">{error || `We could not find data for ${symbol}.`}</p><div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row"><Link to="/check" className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white"><Search className="h-4 w-4"/>Search stocks</Link><button onClick={loadFundamentals} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold"><RefreshCw className="h-4 w-4"/>Try again</button></div></div></div>;
 
-  const formatCr = (val: unknown) => {
-    const n = Number(val);
-    if (isNaN(n) || n === 0) return '—';
-    return `₹ ${(n / 10000000).toLocaleString(undefined, { maximumFractionDigits: 0 })} Cr.`;
-  };
+  const audit = data.audit || {};
+  const score = Number(audit.score || 0);
+  const scoreLabel = score >= 80 ? 'Strong' : score >= 70 ? 'Qualified' : score >= 60 ? 'Watch' : 'Caution';
+  const lastUpdated = data.dataAge?.lastUpdated || data.lastUpdated;
+  const change = Number(data.change || 0);
+  const ownership = data.shareholding || {};
+  const pe = Number(data.normalizedPe || data.peRatio || 0);
+  const medians = data.peMedians || {};
+  const auditSegments = [
+    ['Profitability', audit.profitabilityQuality], ['Balance-sheet safety', audit.balanceSheetSafety],
+    ['Growth quality', audit.growthQuality], ['Valuation & governance', audit.efficiencyGovernance],
+  ].filter(([, value]) => value);
 
-  const audit = data?.audit || {};
-  const score = Number(audit?.score) || 0;
-  const universe = audit?.universe || 'WATCHLIST';
-  const isPass = audit.isPass || data?.audit?.isPass || universe === 'INSTITUTIONAL';
+  return <div className="min-h-screen bg-slate-50 pb-12 text-slate-950">
+    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <Breadcrumbs items={[{ label: 'Stock search', href: '/check' }, { label: `${symbol} report`, href: `/analysis/${symbol}` }, { label: 'Detailed data' }]}/>
 
-  const weightedSegments = [
-    { id: 'profit', label: 'Profitability', data: audit?.profitabilityQuality, icon: <TrendingUp className="h-3 w-3 mr-1" /> },
-    { id: 'safety', label: 'Safety', data: audit?.balanceSheetSafety, icon: <ShieldCheck className="h-3 w-3 mr-1" /> },
-    { id: 'growth', label: 'Growth', data: audit?.growthQuality, icon: <Activity className="h-3 w-3 mr-1" /> },
-    { id: 'valuation', label: 'Valuation', data: audit?.efficiencyGovernance, icon: <Target className="h-3 w-3 mr-1" /> }
-  ];
+      <section className="relative mt-6 overflow-hidden rounded-[2rem] bg-slate-950 p-6 text-white shadow-xl sm:p-8">
+        <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_90%_10%,rgba(16,185,129,.24),transparent_32%)]"/>
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between"><div><div className="flex flex-wrap items-center gap-2.5">{baskets.map(basket => <span key={basket} className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/40 bg-sky-400/15 px-3 py-1.5 text-xs font-bold text-sky-100"><span className="text-sky-300">Basket</span><span>{basket.replace(/ Basket$/i, '')}</span></span>)}<span className="inline-flex items-center gap-1.5 rounded-full border border-violet-300/40 bg-violet-400/15 px-3 py-1.5 text-xs font-bold text-violet-100"><span className="text-violet-300">Sector</span><span>{data.industry || 'Unavailable'}</span></span></div><div className="mt-5 flex flex-wrap items-end gap-x-5 gap-y-2"><h1 className="text-4xl font-black sm:text-6xl">{symbol}</h1><div className="pb-1"><p className="text-xs font-bold uppercase tracking-wider text-slate-400">Current price</p><p className="mt-1 text-2xl font-black">{rupee(data.price)} <span className={`ml-2 text-sm ${change >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{change >= 0 ? '+' : ''}{change.toFixed(2)}%</span></p></div></div><p className="mt-4 max-w-2xl text-sm leading-6 text-slate-300">Detailed company evidence for understanding financial strength, valuation, ownership and strategy status.</p><DataFreshnessBadge lastUpdated={lastUpdated} dataType="Fundamental data" size="sm" className="mt-4"/></div><div className="flex flex-wrap gap-3"><Link to={`/analysis/${symbol}`} className="inline-flex items-center gap-2 rounded-xl border border-slate-600 bg-slate-800 px-4 py-3 text-sm font-bold text-white"><ArrowLeft className="h-4 w-4"/>Summary</Link><Link to={`/charts?symbol=${symbol}&return=/stock/${symbol}`} className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-black text-slate-950"><BarChart3 className="h-4 w-4"/>Open chart</Link></div></div>
+      </section>
 
-  const peRatio = Number(data?.peRatio || 0);
-  const pe3Y = Number(data?.peMedians?.pe3Y || 0);
-  const pe5Y = Number(data?.peMedians?.pe5Y || 0);
-  const avgMedian = (pe3Y + pe5Y) / 2;
-  const hasMedian = avgMedian > 0;
-  const isPEOvervalued = peRatio > avgMedian && hasMedian;
+      <section className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Metric label="Audit score" value={`${fmt(score, 0)}/100 · ${scoreLabel}`} note={audit.reason || 'Rules-based fundamental assessment'} tone={score >= 70 ? 'good' : 'warn'}/><Metric label="Market capitalisation" value={crores(data.marketCap, true)} note="Current equity market value"/><Metric label="ROE" value={pct(data.returnOnEquity)} note="Return on shareholder equity" tone={Number(data.returnOnEquity) >= 15 ? 'good' : 'neutral'}/><Metric label="ROCE" value={pct(data.roce)} note="Return on capital employed" tone={Number(data.roce) >= 12 ? 'good' : 'neutral'}/></section>
 
-  // Find all baskets that contain this stock
-  const containingBaskets = Object.entries(BASKETS)
-    .filter(([_, list]) => {
-      const sym = symbol?.trim().toUpperCase();
-      if (!sym) return false;
-      return list.some(s => {
-        const u = s.trim().toUpperCase();
-        return u === sym || u.replace('.NS', '') === sym || sym.replace('.NS', '') === u;
-      });
-    })
-    .map(([name]) => name);
+      <section className="mt-5 grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
+        <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><div><p className="text-xs font-black uppercase tracking-[.16em] text-emerald-700">Financial evidence</p><h2 className="mt-2 text-2xl font-black">Quality and valuation</h2><p className="mt-2 text-sm leading-6 text-slate-600">Use these metrics together. A single high or low number does not determine investment quality.</p></div><div className="mt-6 grid gap-3 sm:grid-cols-2"><Metric label="Current P/E" value={pe > 0 ? `${fmt(pe)}x` : 'Not available'} note="Price relative to reported earnings"/><Metric label="Historical P/E" value={medians.pe5Y ? `${fmt(medians.pe5Y)}x · 5Y` : 'Not available'} note={`3Y ${fmt(medians.pe3Y)}x · 10Y ${fmt(medians.pe10Y)}x`}/><Metric label="Net debt / equity" value={fmt(data.netDebtToEquity, 2)} note="Sector context matters for leverage" tone={Number(data.netDebtToEquity) > Number(ownership.deThresholds?.hardReject || 1.5) ? 'warn' : 'neutral'}/><Metric label="Forward P/E" value={Number(data.forwardPe) > 0 ? `${fmt(data.forwardPe)}x` : 'Not available'} note="Estimate-based ratio; may change"/><Metric label="Current sales" value={crores(data.currentSales)} note={`Historical high: ${crores(data.athSales)}`}/><Metric label="Current net profit" value={crores(data.currentNetProfit)} note={`Historical high: ${crores(data.athNetProfit)}`}/><Metric label="52-week high" value={rupee(data.fiftyTwoWeekHigh)} note="Highest recorded price over 52 weeks"/><Metric label="Beta" value={fmt(data.beta, 2)} note="Historical price sensitivity, not a forecast"/></div></article>
 
-  const applicableStrategies = STRATEGIES.filter(strat =>
-    strat.baskets.some(b => containingBaskets.includes(b))
-  );
+        <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><div className="flex items-start justify-between"><div><p className="text-xs font-black uppercase tracking-[.16em] text-emerald-700">Reported ownership</p><h2 className="mt-2 text-2xl font-black">Who holds the company?</h2></div><ShieldCheck className="h-7 w-7 text-emerald-600"/></div><div className="mt-6 space-y-5">{[['Promoters', ownership.promoter, 'bg-slate-900'], ['FII', ownership.fii, 'bg-blue-500'], ['DII', ownership.dii, 'bg-emerald-500']].map(([label, value, color]) => <div key={String(label)}><div className="flex justify-between text-sm"><span className="font-bold">{String(label)}</span><span>{pct(value)}</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${color}`} style={{ width: `${Math.max(0, Math.min(100, Number(value || 0)))}%` }}/></div></div>)}</div><div className="mt-6 rounded-2xl bg-emerald-50 p-4"><p className="text-xs font-bold text-emerald-800">Combined promoter + FII + DII</p><p className="mt-1 text-3xl font-black text-emerald-950">{pct(ownership.smartMoneyTotal, 2)}</p><p className="mt-2 text-xs leading-5 text-emerald-900">Reported ownership is descriptive. It does not prove accumulation or future price direction.</p></div><div className="mt-4 grid grid-cols-3 gap-2 text-center">{[['FII trend', ownership.trends?.fiiTrend], ['DII trend', ownership.trends?.diiTrend], ['Promoter', ownership.trends?.promTrend]].map(([label, value]) => <div key={label} className="rounded-xl border border-slate-200 p-3"><p className="text-[10px] font-bold text-slate-500">{label}</p><p className="mt-1 text-xs font-black">{value || 'N/A'}</p></div>)}</div></article>
+      </section>
 
-  return (
-    <div className="flex-1 flex flex-col font-sans text-[var(--text-secondary)] bg-[var(--bg-primary)] lg:h-screen lg:overflow-hidden overflow-y-auto pb-24 md:pb-0 relative terminal-scan">
-      
-      {/* COMPACT HEADER */}
-      <div className="bg-[var(--bg-primary)]/95 backdrop-blur-md border-b border-[var(--border-primary)] py-4 sticky top-0 z-10 shadow-xl">
-        <div className="max-w-[1600px] mx-auto px-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <div className="flex items-center space-x-6">
-              <div className="space-y-0.5">
-                 <div className="flex items-center space-x-2 text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider">
-                    <Link to="/alpha-hub" className="hover:text-blue-400">Alpha Hub</Link>
-                    <ChevronRight className="h-2 w-2" />
-                    <span className="text-[var(--text-primary)]">{symbol}</span>
-                 </div>
-                 <div className="flex items-center space-x-3">
-                    <h1 className="text-2xl font-black text-[var(--text-primary)] tracking-tighter uppercase leading-none">{symbol}</h1>
-                    <span className="px-2 py-0.5 bg-[var(--bg-tertiary)] rounded text-xs font-bold text-[var(--text-secondary)] uppercase tracking-tighter">{data?.industry || 'General'}</span>
-                    <div className={`px-2 py-0.5 rounded text-caption uppercase tracking-tighter ${universe === 'INSTITUTIONAL' ? 'bg-blue-600 text-[var(--text-primary)]' : 'bg-slate-700 text-[var(--text-primary)]'}`}>{universe}</div>
-                 </div>
-              </div>
-            </div>
+      <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><div><p className="text-xs font-black uppercase tracking-[.16em] text-emerald-700">Audit breakdown</p><h2 className="mt-2 text-2xl font-black">How the score was built</h2></div><div className="mt-6 grid gap-4 md:grid-cols-2">{auditSegments.length ? auditSegments.map(([label, segment]: any) => <article key={label} className="rounded-2xl border border-slate-200 p-5"><div className="flex items-center justify-between"><h3 className="font-black">{label}</h3><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold">{fmt(segment.score, 2)} / {fmt(segment.max, 0)}</span></div><div className="mt-4 space-y-3">{(segment.checks || []).map((check: any, index: number) => { const passed = check.pass === true || String(check.pass).toUpperCase().includes('PASS') || String(check.pass).toUpperCase() === 'LOW'; return <div key={`${check.label}-${index}`} className="flex items-start justify-between gap-4 border-t border-slate-100 pt-3"><span className="text-sm text-slate-600">{check.label}</span><span className={`text-right text-xs font-bold ${passed ? 'text-emerald-700' : 'text-amber-700'}`}>{check.value || String(check.pass)}</span></div>; })}</div></article>) : <p className="text-sm text-slate-500">Audit breakdown is unavailable for this stock.</p>}</div></section>
 
-            <div className="flex items-center justify-between md:justify-end w-full md:w-auto space-x-8">
-               <div className="flex flex-col items-end">
-                 <span className="text-xl font-bold text-[var(--text-primary)] tracking-tighter leading-none">₹{data?.price?.toLocaleString() || '-'}</span>
-                 <div className={`font-bold text-xs ${Number(data?.change) >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                    {Number(data?.change) >= 0 ? '▲' : '▼'} {Math.abs(Number(data?.change) || 0).toFixed(2)}%
-                 </div>
-               </div>
-               <div className="h-8 w-px bg-[var(--bg-tertiary)]" />
-               <div className="text-right">
-                  <div className="text-2xl font-bold tracking-tighter text-[var(--text-primary)] leading-none">
-                     {isProOrAbove ? score.toFixed(0) : '🔒'}
-                     <span className="text-xs text-[var(--text-muted)] ml-0.5">/100</span>
-                  </div>
-                  <span className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider">Audit Score</span>
-               </div>
-            </div>
-        </div>
-      </div>
+      <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><div className="flex items-start justify-between"><div><p className="text-xs font-black uppercase tracking-[.16em] text-emerald-700">Strategy matrix</p><h2 className="mt-2 text-2xl font-black">Current model conditions</h2><p className="mt-2 text-sm leading-6 text-slate-600">Status describes the rules engine. It is not a buy, sell or avoid instruction.</p></div><Target className="h-7 w-7 text-emerald-600"/></div><div className="mt-6 grid gap-3 lg:grid-cols-2">{applicableStrategies.map(strategy => { const result = data.strategies?.[strategy.id] || data.strategies?.[strategy.id === 'RHS_ABCD' ? 'REVERSE_HEAD_SHOULDERS' : strategy.id]; const active = Boolean(result?.isBuyZone || result?.status === 'QUALIFIED'); const rejected = result?.status === 'REJECTED' || result?.isPass === false; const status = active ? 'Condition met' : rejected ? 'Condition not met' : 'Monitoring'; return <div key={strategy.id} className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 p-4"><span className="flex min-w-0 items-center gap-3">{active ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600"/> : <Clock3 className="h-5 w-5 shrink-0 text-slate-400"/>}<span><b className="block text-sm">{strategy.name}</b><small className="text-slate-500">{status}</small></span></span>{hasPro ? <Link to={`/screener?strategy=${strategy.id}&search=${symbol}`} className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-emerald-700">Open matrix<ChevronRight className="h-4 w-4"/></Link> : <Lock className="h-4 w-4 shrink-0 text-slate-400"/>}</div>; })}</div>{!hasPro && <div className="mt-5 flex flex-col gap-4 rounded-2xl bg-slate-950 p-5 text-white sm:flex-row sm:items-center sm:justify-between"><div><p className="font-black">Detailed strategy levels require Pro access</p><p className="mt-1 text-xs leading-5 text-slate-300">Fundamental evidence remains visible. Pro adds execution levels and the strategy matrix.</p></div><button onClick={() => setShowUpgrade(true)} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-black text-slate-950"><Sparkles className="h-4 w-4"/>View options</button></div>}</section>
 
-      {/* FIT-TO-SCREEN CONTENT */}
-      <main className="max-w-[1600px] mx-auto w-full flex-1 lg:overflow-hidden grid grid-cols-1 lg:grid-cols-12 gap-6 px-6 md:px-8 lg:px-10 py-8 relative">
-        <div className="col-span-full">
-          <Breadcrumbs items={[
-            { label: 'Screener', href: '/screener' },
-            { label: symbol || '' }
-          ]} />
-        </div>
-        <div className={`lg:col-span-8 space-y-6 lg:overflow-y-auto pr-2 no-scrollbar transition-all duration-300 ${!isProOrAbove ? 'filter blur-[8px] pointer-events-none select-none opacity-40' : ''}`}>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-             <div className="bg-[var(--bg-secondary)]/60 border border-[var(--border-primary)] rounded-xl p-5 flex flex-col justify-between h-24 transition-all duration-200 hover:border-blue-500/30">
-                <span className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider">Market Cap</span>
-                <p className="text-lg font-bold text-[var(--text-primary)] leading-tight font-mono">{formatCr(data?.marketCap)}</p>
-             </div>
-             <div className="bg-[var(--bg-secondary)]/60 border border-[var(--border-primary)] rounded-xl p-5 flex flex-col justify-between h-24 transition-all duration-200 hover:border-blue-500/30">
-                <span className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider">Profitability (ROE)</span>
-                <p className="text-lg font-bold text-[var(--text-primary)] leading-tight font-mono">{data?.returnOnEquity ? `${Number(data.returnOnEquity).toFixed(1)}%` : '-'}</p>
-             </div>
-             <div className="bg-[var(--bg-secondary)]/60 border border-[var(--border-primary)] rounded-xl p-5 flex flex-col justify-between h-24 transition-all duration-200 hover:border-blue-500/30">
-                <span className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider">Efficiency (ROCE)</span>
-                <p className="text-lg font-bold text-[var(--text-primary)] leading-tight font-mono">{data?.roce ? `${Number(data.roce).toFixed(1)}%` : '-'}</p>
-             </div>
-             <div className="bg-[var(--bg-secondary)]/60 border border-[var(--border-primary)] rounded-xl p-5 flex flex-col justify-between h-24 transition-all duration-200 hover:border-blue-500/30">
-                <span className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider">Debt-To-Equity</span>
-                <p className={`text-lg font-bold leading-tight font-mono ${Number(data?.netDebtToEquity) > 0.2 ? 'text-red-500' : 'text-[var(--text-primary)]'}`}>{Number(data?.netDebtToEquity).toFixed(2)}</p>
-             </div>
-          </div>
+      <section className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"><div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7"><div><p className="text-xs font-black uppercase tracking-[.16em] text-emerald-700">Historical model test</p><h2 className="mt-2 text-2xl font-black">Strategy backtest</h2><p className="mt-2 text-xs text-slate-500">Computed history is educational and does not include every real-world cost or guarantee future results.</p></div>{!backtest && <button disabled={backtestLoading} onClick={loadBacktest} className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-3 text-sm font-bold text-white disabled:opacity-60">{hasPro ? (backtestLoading ? <RefreshCw className="h-4 w-4 animate-spin"/> : <TrendingUp className="h-4 w-4"/>) : <Lock className="h-4 w-4"/>}{backtestLoading ? 'Computing…' : hasPro ? 'Load backtest' : 'Unlock backtest'}</button>}</div>{backtestError && <p className="m-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{backtestError}</p>}{backtest && <div className="p-4 sm:p-6">{Object.entries(backtest).filter(([id]) => applicableStrategies.some(strategy => strategy.id === id || (strategy.id === 'RHS_ABCD' && id === 'REVERSE_HEAD_SHOULDERS'))).map(([id, result]: [string, any]) => <div key={id} className="mb-3 overflow-hidden rounded-2xl border border-slate-200"><button onClick={() => setExpandedStrategy(expandedStrategy === id ? null : id)} className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-slate-50"><span><b className="block text-sm">{id.replace(/_/g, ' ')}</b><small className="text-slate-500">{result.totalTrades} historical trades</small></span><span className="flex items-center gap-4 text-xs font-bold"><span>{result.winRate}% win rate</span><span>{result.avgRoi}% avg return</span>{expandedStrategy === id ? <ChevronUp className="h-4 w-4"/> : <ChevronDown className="h-4 w-4"/>}</span></button>{expandedStrategy === id && <div className="overflow-x-auto border-t border-slate-200"><table className="min-w-[680px] w-full text-xs"><thead className="bg-slate-50 text-slate-500"><tr>{['Entry date','Entry','Exit date','Exit','Model level','Outcome','Return','Days'].map(head => <th key={head} className="p-3 text-left">{head}</th>)}</tr></thead><tbody>{(result.trades || []).map((trade: any, index: number) => <tr key={index} className="border-t border-slate-100"><td className="p-3">{trade.entryDate}</td><td className="p-3">{rupee(trade.entryPrice)}</td><td className="p-3">{trade.exitDate}</td><td className="p-3">{rupee(trade.exitPrice)}</td><td className="p-3">{rupee(trade.targetPrice)}</td><td className="p-3">{trade.targetHit ? 'Met' : 'Not met'}</td><td className={`p-3 font-bold ${trade.roi >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>{trade.roi}%</td><td className="p-3">{trade.daysHeld}</td></tr>)}</tbody></table></div>}</div>)}</div>}</section>
 
-          {/* Basket & Strategy Classifications */}
-          <section className="bg-[var(--bg-secondary)]/60 border border-[var(--border-primary)] rounded-2xl shadow-xl p-5 backdrop-blur-sm space-y-4">
-             <div className="flex justify-between items-center text-caption text-[var(--text-secondary)] border-b border-[var(--border-primary)] pb-3">
-                <span className="text-[var(--text-primary)]">Basket & Strategy Matrix</span>
-                <span className="text-[var(--text-muted)]">Live Status</span>
-             </div>
-             
-             {/* Baskets list */}
-             <div className="space-y-2">
-                <span className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider block">Associated Baskets</span>
-                <div className="flex flex-wrap gap-2">
-                   {containingBaskets.length > 0 ? (
-                      containingBaskets.map((bName) => (
-                         <span key={bName} className="px-2.5 py-1 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-lg text-caption">
-                            {bName}
-                         </span>
-                      ))
-                   ) : (
-                      <span className="text-xs text-[var(--text-muted)] font-bold uppercase">None (Not in any predefined basket)</span>
-                   )}
-                </div>
-             </div>
-
-             {/* Strategies table */}
-             <div className="space-y-3 pt-2">
-                <span className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider block">Strategy Routing & Approval Status</span>
-                <div className="grid grid-cols-1 gap-2.5">
-                   {applicableStrategies.map((strat) => {
-                      const stratResult = data?.strategies?.[strat.id];
-                       
-                      let statusText = '';
-                      let statusColor = '';
-                      let tabName = '';
-
-                      const isApproved = stratResult?.status === 'QUALIFIED' || stratResult?.isBuyZone;
-                      const isRejected = stratResult?.status === 'REJECTED' || stratResult?.status === 'REJECT' || stratResult?.isPass === false || !isPass;
-
-                      if (isApproved) {
-                         statusText = 'APPROVED / BUY ZONE';
-                         statusColor = 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20';
-                         tabName = 'open';
-                      } else if (isRejected) {
-                         statusText = 'REJECTED / AVOID';
-                         statusColor = 'text-rose-400 bg-rose-500/10 border-rose-500/20';
-                         tabName = 'rejected';
-                      } else {
-                         statusText = 'OBSERVATION / NEUTRAL';
-                         statusColor = 'text-amber-400 bg-amber-500/10 border-amber-500/20';
-                         tabName = 'neutral';
-                      }
-
-                      // Find a basket that connects this stock and strategy
-                      const matchingBasket = strat.baskets.find(b => containingBaskets.includes(b)) || strat.baskets[0];
-
-                      return (
-                         <div key={strat.id} className="flex items-center justify-between p-3.5 bg-[var(--bg-primary)]/40 border border-[var(--border-primary)] rounded-xl hover:border-blue-500/30 transition-all">
-                            <div className="space-y-1">
-                               <span className="text-xs font-bold text-[var(--text-primary)] uppercase tracking-wide block">{strat.name}</span>
-                               <span className="text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider block">Basket: {matchingBasket}</span>
-                            </div>
-                            <div className="flex items-center gap-3">
-                               <span className={`px-2 py-0.5 rounded text-xs font-bold tracking-wider border uppercase leading-none ${statusColor}`}>
-                                  {statusText}
-                                  {stratResult?.reason && stratResult.reason !== 'QUALIFIED' && stratResult.reason !== 'OBSERVATION' && (
-                                     <span className="block text-[6px] opacity-85 mt-0.5 normal-case font-bold">{stratResult.reason}</span>
-                                  )}
-                               </span>
-                               <Link 
-                                  to={`/screener?strategy=${strat.id}&basket=${encodeURIComponent(matchingBasket)}&tab=${tabName}&search=${symbol}`}
-                                  className="p-1.5 bg-blue-500/10 hover:bg-blue-600 text-blue-400 hover:text-white rounded-lg border border-blue-500/20 transition-all text-caption flex items-center gap-1 active:scale-95"
-                                  title="View on Screener Matrix"
-                               >
-                                  <span>View Matrix</span>
-                                  <ArrowUpRight className="w-3.5 h-3.5" />
-                               </Link>
-                            </div>
-                         </div>
-                      );
-                   })}
-                   {applicableStrategies.length === 0 && (
-                      <div className="p-4 bg-[var(--bg-primary)]/20 border border-[var(--border-primary)] rounded-xl text-center">
-                         <p className="text-xs text-[var(--text-muted)] font-bold uppercase tracking-wider">No applicable strategy for this stock's basket classification.</p>
-                      </div>
-                   )}
-                </div>
-             </div>
-          </section>
-
-          {/* Strategy Backtest Section */}
-          <section className="bg-[var(--bg-secondary)]/60 border border-[var(--border-primary)] rounded-2xl shadow-xl overflow-hidden backdrop-blur-sm">
-            <div className="px-6 py-4 border-b border-[var(--border-primary)] bg-[var(--bg-primary)]/50 flex justify-between items-center text-caption text-[var(--text-secondary)]">
-              <span className="text-[var(--text-primary)]">Strategy Backtest (20-Year History)</span>
-              {backtestLoading && <div className="w-4 h-4 border-2 border-[var(--border-primary)] border-t-blue-500 rounded-full animate-spin" />}
-              {backtestLoaded && !backtestLoading && <span className="text-emerald-500">Loaded</span>}
-            </div>
-            <div className="p-4 space-y-2">
-              {!backtestLoaded && !backtestLoading && (
-                <div className="text-center py-6">
-                  <button onClick={loadBacktest} className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-lg text-caption transition-colors shadow-lg shadow-blue-500/20">
-                    Load 20-Year Backtest
-                  </button>
-                  <p className="text-xs text-[var(--text-muted)] mt-2">Computes all 10 strategies across 20 years of daily data. May take ~60s.</p>
-                </div>
-              )}
-              {backtestLoading && <div className="p-4 text-center text-xs text-[var(--text-muted)]">Computing 20-year backtest...</div>}
-              {backtestLoaded && !backtestLoading && backtestData ? (
-                Object.entries(backtestData).sort((a: [string, any], b: [string, any]) => b[1].totalTrades - a[1].totalTrades).map(([sid, r]: [string, any]) => (
-                  <div key={sid} className="bg-[var(--bg-primary)]/40 border border-[var(--border-primary)] rounded-xl overflow-hidden">
-                    <button
-                      onClick={() => setExpandedStrategy(expandedStrategy === sid ? null : sid)}
-                      className="w-full flex items-center justify-between p-3 hover:bg-[var(--bg-primary)]/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-3 text-caption">
-                        <span className="text-[var(--text-primary)]">{sid.replace(/_/g, ' ')}</span>
-                        <span className="text-[var(--text-muted)]">{r.totalTrades} trades</span>
-                        <span className={r.winRate >= 60 ? 'text-emerald-500' : r.winRate >= 40 ? 'text-amber-500' : 'text-red-500'}>{r.winRate}% WR</span>
-                      </div>
-                      <div className="flex items-center gap-4 text-caption">
-                        <span className="text-blue-400">{r.avgRoi}% avg ROI</span>
-                        <span className="text-[var(--text-muted)]">{r.avgDays}d avg</span>
-                        {expandedStrategy === sid ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-                      </div>
-                    </button>
-                    {expandedStrategy === sid && r.trades?.length > 0 && (
-                      <div className="border-t border-[var(--border-primary)] overflow-x-auto">
-                        <table className="w-full text-xs font-mono">
-                          <thead>
-                            <tr className="bg-[var(--bg-primary)]/60 text-[var(--text-muted)] uppercase tracking-wider">
-                              <th className="p-2 text-left">Entry</th>
-                              <th className="p-2 text-left">Price</th>
-                              <th className="p-2 text-left">Exit</th>
-                              <th className="p-2 text-left">Price</th>
-                              <th className="p-2 text-left">Target</th>
-                              <th className="p-2 text-left">Hit?</th>
-                              <th className="p-2 text-right">ROI</th>
-                              <th className="p-2 text-right">Days</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {r.trades.map((t: any, i: number) => (
-                              <tr key={i} className="border-t border-[var(--border-primary)]/50 hover:bg-[var(--bg-primary)]/40">
-                                <td className="p-2 text-[var(--text-primary)]">{t.entryDate}</td>
-                                <td className="p-2 text-[var(--text-secondary)]">₹{t.entryPrice}</td>
-                                <td className="p-2 text-[var(--text-primary)]">{t.exitDate}</td>
-                                <td className="p-2 text-[var(--text-secondary)]">₹{t.exitPrice}</td>
-                                <td className="p-2 text-[var(--text-secondary)]">₹{t.targetPrice}</td>
-                                <td className="p-2">{t.targetHit ? <span className="text-emerald-500">✓</span> : <span className="text-red-500">✗</span>}</td>
-                                <td className={`p-2 text-right font-bold ${t.roi >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{t.roi > 0 ? '+' : ''}{t.roi}%</td>
-                                <td className="p-2 text-right text-[var(--text-secondary)]">{t.daysHeld}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                    {expandedStrategy === sid && (!r.trades || r.trades.length === 0) && (
-                      <div className="p-4 text-center text-xs text-[var(--text-muted)]">No trades recorded for 20-year period</div>
-                    )}
-                  </div>
-                ))
-              ) : (
-                <div className="p-4 text-center text-xs text-[var(--text-muted)]">
-                  {backtestLoading ? 'Computing 20-year backtest...' : 'Backtest data unavailable'}
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section className="bg-[var(--bg-secondary)]/60 border border-[var(--border-primary)] rounded-2xl shadow-xl overflow-hidden backdrop-blur-sm">
-             <div className="px-6 py-4 border-b border-[var(--border-primary)] bg-[var(--bg-primary)]/50 flex justify-between items-center text-caption text-[var(--text-secondary)]">
-                <span className="text-[var(--text-primary)]">Institutional Audit Matrix</span>
-                <span className="text-[var(--text-muted)]">{audit?.reason}</span>
-             </div>
-             <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
-                {weightedSegments.map((segment) => segment.data && (
-                  <div key={segment.id} className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-[var(--border-primary)] pb-2">
-                      <h3 className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider flex items-center">
-                        {segment.icon} {segment.label}
-                      </h3>
-                      <span className="text-caption text-[var(--text-primary)]">{segment.data.score}/{segment.data.max}</span>
-                    </div>
-                    <div className="space-y-2">
-                       {(segment.data.checks || []).map((check: any, idx: number) => (
-                        <div key={idx} className="flex items-center justify-between">
-                           <span className="text-caption font-medium text-[var(--text-muted)] uppercase">{check.label}</span>
-                           <span className={`text-caption ${check.pass ? 'text-emerald-500' : 'text-amber-500'}`}>{check.value}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-             </div>
-          </section>
-
-          <section className="bg-[var(--bg-secondary)]/60 border border-[var(--border-primary)] rounded-2xl shadow-xl p-6 grid grid-cols-2 md:grid-cols-4 gap-6 backdrop-blur-sm">
-             {[
-               { label: 'ATH Sales', value: data?.athSales ? `₹${Number(data.athSales).toLocaleString()} Cr.` : '-' },
-               { label: 'ATH Profit', value: data?.athNetProfit ? `₹${Number(data.athNetProfit).toLocaleString()} Cr.` : '-' },
-               { label: '52W High', value: `₹${Number(data?.fiftyTwoWeekHigh || 0).toLocaleString()}` },
-               { label: 'Beta', value: Number(data?.beta)?.toFixed(2) }
-             ].map((item, i) => (
-               <div key={i} className="space-y-1">
-                  <span className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider">{item.label}</span>
-                  <p className="text-xs font-bold text-[var(--text-primary)] uppercase leading-none font-mono">{item.value}</p>
-               </div>
-             ))}
-          </section>
-        </div>
-
-        <div className={`lg:col-span-4 space-y-6 h-full transition-all duration-300 ${!isProOrAbove ? 'filter blur-[8px] pointer-events-none select-none opacity-40' : ''}`}>
-           <div className="bg-[var(--bg-secondary)]/60 border border-[var(--border-primary)] rounded-2xl shadow-xl p-6 space-y-6 backdrop-blur-sm">
-              <h3 className="text-xs font-bold text-[var(--text-tertiary)] uppercase tracking-wider flex items-center">
-                <Target className="h-4 w-4 mr-2 text-blue-500" /> Valuation & Ownership
-              </h3>
-              <div className="space-y-4">
-                 <div className="grid grid-cols-2 gap-4">
-                    <div className={`p-4 rounded-xl border ${isPEOvervalued ? 'bg-red-500/10 border-red-500/30' : 'bg-[var(--bg-primary)] border-[var(--border-primary)]'} transition-all duration-200 hover:scale-[1.02]`}>
-                       <p className={`text-caption uppercase ${isPEOvervalued ? 'text-red-500' : 'text-[var(--text-tertiary)]'}`}>Current PE</p>
-                       <p className={`text-lg font-bold leading-none font-mono ${isPEOvervalued ? 'text-red-500' : 'text-[var(--text-primary)]'}`}>{peRatio.toFixed(1)}</p>
-                    </div>
-                    <div className="bg-[var(--bg-primary)] p-4 rounded-xl border border-[var(--border-primary)] text-center transition-all duration-200 hover:scale-[1.02]">
-                        <p className="text-caption text-[var(--text-tertiary)] uppercase">Median P/E (3Y / 5Y)</p>
-                        <p className="text-lg font-bold text-[var(--text-primary)] leading-none font-mono">
-                           {hasMedian ? `${avgMedian.toFixed(1)}x` : '—'}
-                        </p>
-                        {hasMedian && (
-                           <p className="text-[6px] text-[var(--text-muted)] leading-tight mt-0.5">
-                              3Y: {pe3Y.toFixed(1)}x &middot; 5Y: {pe5Y.toFixed(1)}x
-                           </p>
-                        )}
-                    </div>
-                 </div>
-                 
-                 <div className="space-y-3">
-                    {[
-                      { label: 'Promoters', value: data?.shareholding?.promoter, color: 'bg-[var(--bg-secondary)]' },
-                      { label: 'Institutional', value: (data?.shareholding?.fii || 0) + (data?.shareholding?.dii || 0), color: 'bg-slate-500' }
-                    ].map((holder, idx) => (
-                      <div key={idx} className="space-y-2">
-                         <div className="flex justify-between items-center text-caption">
-                            <span className="text-[var(--text-tertiary)] uppercase">{holder.label}</span>
-                            <span className="text-[var(--text-primary)]">{holder.value?.toFixed(1)}%</span>
-                         </div>
-                         <div className="w-full h-2 bg-[var(--bg-primary)] rounded-full overflow-hidden">
-                            <div className={`h-full ${holder.color} rounded-full transition-all duration-500`} style={{ width: `${holder.value || 0}%` }} />
-                         </div>
-                      </div>
-                    ))}
-                    <div className="pt-2 flex flex-col">
-                        <span className="text-caption text-[var(--text-tertiary)] uppercase">Smart Money Total</span>
-                        <span className="text-2xl font-bold text-[var(--text-primary)] tracking-tighter leading-none font-mono">{data?.shareholding?.smartMoneyTotal?.toFixed(2)}%</span>
-                    </div>
-                 </div>
-              </div>
-           </div>
-
-           <AiSuggestionPanel symbol={symbol || ''} />
-
-           <div className="bg-[var(--bg-primary)] rounded-2xl p-6 text-[var(--text-primary)] space-y-4 shadow-xl border border-[var(--border-primary)] backdrop-blur-sm">
-               <h3 className="text-caption italic">Research Hub</h3>
-              <div className="grid grid-cols-1 gap-3">
-                 <a href={`https://www.tradingview.com/symbols/NSE-${symbol}`} target="_blank" className="flex items-center justify-between p-4 bg-[var(--bg-primary)]/5 rounded-xl hover:bg-[var(--bg-primary)]/10 transition-all border border-white/10 group" rel="noreferrer">
-                    <span className="text-caption">Charts</span>
-                    <ArrowUpRight className="h-3 w-3 text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)] transition-colors" />
-                 </a>
-                 <a href={`https://www.screener.in/company/${symbol}/consolidated/`} target="_blank" className="flex items-center justify-between p-4 bg-[var(--bg-primary)]/5 rounded-xl hover:bg-[var(--bg-primary)]/10 transition-all border border-white/10 group" rel="noreferrer">
-                    <span className="text-caption">Screener</span>
-                    <ArrowUpRight className="h-3 w-3 text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)] transition-colors" />
-                 </a>
-              </div>
-           </div>
-        </div>
-
-        {/* Lock Overlay */}
-        {!isProOrAbove && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[var(--bg-primary)]/80 backdrop-blur-md p-8 rounded-2xl">
-            <div className="bg-[var(--bg-primary)] text-[var(--text-primary)] rounded-3xl p-10 max-w-md w-full shadow-2xl border border-[var(--border-primary)] text-center space-y-8 animate-in fade-in zoom-in-95 duration-200">
-               <div className="mx-auto w-16 h-16 bg-blue-600/10 border border-blue-500/20 rounded-full flex items-center justify-center text-blue-500 animate-pulse">
-                  <Lock className="w-7 h-7" />
-               </div>
-               
-               <div className="space-y-3">
-                  <h3 className="text-xl font-bold uppercase tracking-tight text-[var(--text-primary)] italic">PRO LICENSE REQUIRED</h3>
-                  <p className="text-xs text-[var(--text-tertiary)] font-medium leading-relaxed">
-                     Unlock deep fundamental analysis, institutional quality audits, valuation models, and active strategy indicators for <span className="text-blue-400 font-bold">{symbol}</span>.
-                  </p>
-               </div>
-
-               <div className="space-y-4 pt-2">
-                  <button 
-                    onClick={() => setShowUpgrade(true)}
-                    className="w-full py-5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-[var(--text-primary)] rounded-xl font-bold uppercase tracking-wider text-xs hover:scale-[1.02] active:scale-95 transition-all shadow-lg shadow-blue-900/30 flex items-center justify-center gap-2"
-                  >
-                     <Sparkles className="w-4 h-4 text-blue-200" /> Upgrade to Pro Execution
-                  </button>
-                  
-<Link 
-                    to="/license-desk"
-                    className="block text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors uppercase tracking-wider"
-                  >
-                    Compare Plans & Pricing
-                  </Link>
-               </div>
-
-               <div className="border-t border-[var(--border-primary)] pt-8 space-y-5">
-                  <div className="space-y-2">
-                     <span className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider block">Have a Coupon or Voucher Code?</span>
-                     <p className="text-xs text-[var(--text-muted)]">Redeem code for a 7-day free trial of all premium features.</p>
-                  </div>
-                  
-                  <div className="flex gap-3">
-                     <input 
-                       type="text" 
-                       placeholder="Enter voucher (e.g. ALPHA7)..."
-                       value={voucherCode}
-                       onChange={(e) => setVoucherCode(e.target.value)}
-                       className="flex-1 bg-[var(--bg-secondary)] border border-[var(--border-secondary)] px-5 py-4 rounded-xl text-caption text-[var(--text-primary)] outline-none focus:border-blue-500 placeholder:text-slate-600"
-                     />
-<button
-                      onClick={handleRedeemVoucher}
-                      disabled={redeeming}
-                      className="px-6 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white disabled:opacity-50 rounded-xl text-caption transition-all shadow-lg shadow-blue-500/20"
-                    >
-                      {redeeming ? 'Applying...' : 'Apply'}
-                    </button>
-                  </div>
-
-                  {voucherError && (
-                     <p className="text-xs font-bold text-red-500 uppercase tracking-wider">{voucherError}</p>
-                  )}
-
-<button 
-                      type="button"
-                      onClick={() => {
-                        setVoucherCode('ALPHA7');
-                        setVoucherError(null);
-                      }}
-                      className="text-xs font-bold text-blue-400 hover:text-blue-300 uppercase tracking-wider block mx-auto underline transition-colors"
-                    >
-                      Quick Apply: ALPHA7 (7-Day Free Trial)
-                    </button>
-               </div>
-            </div>
-          </div>
-        )}
-      </main>
-
-      {showConfetti && <Confetti />}
-      
-      <UpgradeModal 
-        isOpen={showUpgrade} 
-        onClose={() => setShowUpgrade(false)} 
-        requiredTier="pro" 
-        userEmail={user?.email} 
-      />
-    </div>
-  );
+      <section className="mt-5 flex flex-col gap-4 rounded-3xl border border-amber-200 bg-amber-50 p-5 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"/><p className="text-xs leading-5 text-amber-950">MarketBeacon Pro is an educational research platform, not a SEBI-registered investment adviser. Verify financial figures against the latest company and exchange disclosures.</p></div><a href={`https://www.screener.in/company/${symbol}/consolidated/`} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-amber-300 bg-white px-4 py-3 text-sm font-bold">Verify source<ExternalLink className="h-4 w-4"/></a></section>
+    </main>
+    <UpgradeModal isOpen={showUpgrade} onClose={() => setShowUpgrade(false)} requiredTier="pro" userEmail={user?.email}/>
+  </div>;
 };
 
 export default StockFundamentalsPage;

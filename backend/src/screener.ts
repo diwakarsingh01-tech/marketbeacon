@@ -6,8 +6,9 @@ import axios from 'axios';
 import * as cheerio from 'cheerio';
 import { fileURLToPath } from 'url';
 import { NIFTY_500 } from './universe.js';
-import { calculateEnvelope, processShortEnvelope, calculateBollingerBand, calculateSMAStacking, calculate52WeekStrategy, calculateCupHandle, calculateSRStrategy, calculateSixtySevenFunda, calculateTwentyRallyRetest, calculateRHS, checkInstitutionalMandates } from './strategies/index.js';
+import { calculateEnvelope, processShortEnvelope, calculateBollingerBand, calculateSMAStacking, calculate52WeekStrategy, calculateCupHandle, calculateSRStrategy, calculateSixtySevenFunda, calculateTwentyRallyRetest, calculateReverseHeadShoulders, checkInstitutionalMandates } from './strategies/index.js';
 import { supabase } from './db.js';
+import { markDataFresh } from './services/dataFreshness.js';
 
 // BROAD_UNIVERSE: Nifty 500 + ~1500 additional mid/small-cap symbols for wider market scanning.
 export const BROAD_UNIVERSE = Array.from(new Set([
@@ -19,6 +20,19 @@ export const BROAD_UNIVERSE = Array.from(new Set([
 const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 
 let snapshotCache: Record<string, any> = {};
+
+// The API only needs a bounded daily-price window for charts, beta and live
+// strategy evaluation. Keeping 20 years for every symbol expanded the JSON
+// snapshot to ~480 MB and the V8 heap to ~1.5 GB. Full-history calculations are
+// still performed during refresh before the result is reduced for serving.
+export const MAX_RUNTIME_QUOTE_BARS = 1300; // roughly five trading years
+
+function trimRuntimeQuotes(data: any): number {
+  if (!Array.isArray(data?.quotes) || data.quotes.length <= MAX_RUNTIME_QUOTE_BARS) return 0;
+  const removed = data.quotes.length - MAX_RUNTIME_QUOTE_BARS;
+  data.quotes = data.quotes.slice(-MAX_RUNTIME_QUOTE_BARS);
+  return removed;
+}
 
 export async function initSnapshotCache() {
   console.log('📦 Loading Market Snapshot from local market_snapshot.json...');
@@ -47,6 +61,7 @@ export async function initSnapshotCache() {
   }
   if (loaded && snapshotCache) {
     let patched = 0;
+    let trimmedBars = 0;
     for (const [sym, data] of Object.entries(snapshotCache)) {
       // Yield event loop every 100 entries so auth requests aren't starved
       if (patched > 0 && patched % 100 === 0) {
@@ -78,8 +93,12 @@ export async function initSnapshotCache() {
           }
         }
       }
+      trimmedBars += trimRuntimeQuotes(data);
     }
     if (patched > 0) console.log(`🔧 Patched peMedians for ${patched} symbols (computed from historical quotes)`);
+    if (trimmedBars > 0) {
+      console.log(`🧠 Runtime quote cache bounded to ${MAX_RUNTIME_QUOTE_BARS} bars per symbol (${trimmedBars} old bars released)`);
+    }
   }
 
   if (!loaded) {
@@ -624,7 +643,7 @@ export async function runScreener() {
   return results;
 }
 
-export async function updateMarketSnapshot(symbols: string[]) {
+export async function updateMarketSnapshot(symbols: string[], retryAttempt = 0) {
   if (!Array.isArray(symbols) || symbols.length === 0) return;
   console.log(`🚀 [SNAPSHOT] Refreshing ${symbols.length} symbols to Supabase...`);
   const batchSize = 3;
@@ -654,7 +673,7 @@ export async function updateMarketSnapshot(symbols: string[]) {
           'CUP_HANDLE_ABCD': calculateCupHandle(quotes),
           'SMA_BCD': calculateSMAStacking(quotes), 'SR_STRATEGY': calculateSRStrategy(quotes),
           'SIXTY_SEVEN_FUNDA': calculateSixtySevenFunda(quotes, screenerData), 'TWENTY_RALLY_RETEST': calculateTwentyRallyRetest(quotes),
-          'RHS_ABCD': calculateRHS(quotes)
+          'REVERSE_HEAD_SHOULDERS': calculateReverseHeadShoulders(quotes)
         };
 
         // If audit fails, wipe strategy signals but keep data for "Monitor" or research
@@ -703,7 +722,9 @@ export async function updateMarketSnapshot(symbols: string[]) {
         }
 
         const finalData = {
-          quotes: quotes, // Full 20-year daily data from Yahoo Finance
+          // Strategies and valuation medians above use the full fetched history.
+          // The web runtime retains five years to keep memory bounded.
+          quotes: quotes.slice(-MAX_RUNTIME_QUOTE_BARS),
           quote: {
             marketCap, regularMarketPrice: quote.regularMarketPrice || (quotes.length > 0 ? quotes[quotes.length - 1].close : 0),
             regularMarketChangePercent: quote.regularMarketChangePercent || 0,
@@ -752,7 +773,17 @@ export async function updateMarketSnapshot(symbols: string[]) {
           await supabase.from('market_data').upsert({ symbol: baseSymbol, data: finalData, updated_at: new Date().toISOString() });
         }
         snapshotCache[baseSymbol] = finalData;
-      } catch (e: any) { console.error(`Snapshot failed for ${baseSymbol}: ${e.message}`); }
+      } catch (e: any) {
+        const maxRetries = 2;
+        if (retryAttempt < maxRetries) {
+          const delayMs = 1500 * (2 ** retryAttempt) + Math.floor(Math.random() * 500);
+          console.warn(`⚠️ [SNAPSHOT] ${baseSymbol} attempt ${retryAttempt + 1} failed (${e.message}); retrying in ${delayMs}ms`);
+          await new Promise(resolve => setTimeout(resolve, delayMs));
+          await updateMarketSnapshot([baseSymbol], retryAttempt + 1);
+        } else {
+          console.error(`Snapshot failed for ${baseSymbol} after ${maxRetries + 1} attempts: ${e.message}`);
+        }
+      }
     }));
     await new Promise(resolve => setTimeout(resolve, 2000));
   }
@@ -777,6 +808,9 @@ export async function updateMarketSnapshot(symbols: string[]) {
   } catch (e: any) {
     console.error(`⚠️ [SNAPSHOT] Failed to persist snapshot to disk: ${e.message}`);
   }
+
+  // Track data freshness
+  await markDataFresh('market-snapshot', Object.keys(snapshotCache).length);
 
   console.log(`💎 [SNAPSHOT] Success! Market data synced to Cloud.`);
 }
@@ -831,7 +865,10 @@ export function initScreenerCron() {
     const elite = ['TCS', 'INFY', 'HDFCBANK', 'ICICIBANK', 'RELIANCE', 'KOTAKBANK', 'AXISBANK', 'SBIN', 'LT', 'ITC', 'HINDUNILVR', 'ASIANPAINT', 'TITAN', 'BAJFINANCE', 'BAJAJFINSV', 'BHARTIARTL', 'M&M', 'MARUTI', 'TMCV', 'SUNPHARMA', 'DRREDDY', 'CIPLA', 'ULTRACEMCO', 'NESTLEIND', 'BRITANNIA', 'ADANIPORTS', 'ADANIENT', 'JSWSTEEL', 'TATASTEEL', 'NTPC', 'ONGC', 'POWERGRID', 'COALINDIA', 'SHRIRAMFIN', 'APOLLOHOSP', 'PIDILITIND', 'HAVELLS', 'EICHERMOT', 'NIFTYBEES', 'BANKBEES'];
     const quality = ['RELAXO', 'FINCABLES', 'SYMPHONY', 'TEAMLEASE', 'SFL', 'RAJESHEXPO', 'CERA', 'TASTYBITE', 'HONAUT', 'SIS', 'VGUARD', 'SUNTV', 'OFSS', 'BAYERCROP', 'TTKPRESTIG', 'VIPIND', 'JCHAC', 'KAJARIACER', 'VINATIORGA', 'CAPLIPOINT', 'GODREJCP', 'FINEORG', 'DIXON', 'KEI', 'ERIS', 'ASTRAZEN', 'AVANTIFEED', 'PGHL', 'LALPATHLAB', 'BOSCHLTD', 'MOTILALOFS', '3MINDIA', 'UJJIVANSFB', 'TVSMOTOR', 'HEROMOTOCO', 'RADICO', 'EICHERMOT', 'POLYCAB', 'MCX'];
     const growth = await getDynamicBasket();
-    const all = elite.concat(quality, growth, ['^NSEI']);
+    // PERMANENT FIX (2026-08-02): include every symbol already in the snapshot.
+    // Previously only elite+quality+growth were refreshed daily, leaving ~50 stocks
+    // (HAPPSTMNDS, ANGELONE, COLPAL, WIPRO, …) stale for 44–70 days in the snapshot.
+    const all = elite.concat(quality, growth, Object.keys(snapshotCache), ['^NSEI']);
     await updateMarketSnapshot(Array.from(new Set(all)));
   });
 
@@ -900,4 +937,3 @@ export async function getDynamicBasket(): Promise<string[]> {
   console.log(`[BASKET] getDynamicBasket returning ${fallback.length} institutional fallback symbols.`);
   return fallback;
 }
-

@@ -56,12 +56,14 @@ export interface StockSearchResult {
   peMedians: {
     pe3Y?: number;
     pe5Y?: number;
+    pe10Y?: number;
   };
 }
 
 export interface ABCDNode {
   price: number;
   label?: string;
+  date?: string;
 }
 
 export interface StrategyResult {
@@ -76,6 +78,10 @@ export interface StrategyResult {
   tranche?: string;
   abcd?: Record<string, ABCDNode>;
   triggerDate?: string;
+  timeframe?: string;
+  signalAgeBars?: number;
+  isStale?: boolean;
+  targets?: Array<{ level: string; price: number; gainPct: number }>;
 }
 
 export interface FundamentalData {
@@ -83,12 +89,17 @@ export interface FundamentalData {
   price: number;
   roce: number;
   netDebtToEquity: number;
+  debtToEquity?: number;
+  totalDebtToEquity?: number;
+  forwardPe?: number;
+  beta?: number;
   strategies: Record<string, StrategyResult>;
-  audit?: { score: number; universe?: string };
+  audit?: { score: number; universe?: string; isPass?: boolean; reason?: string };
   industry?: string;
   change?: number;
   peRatio?: number;
-  peMedians?: { pe3Y?: number; pe5Y?: number };
+  normalizedPe?: number;
+  peMedians?: { pe3Y?: number; pe5Y?: number; pe10Y?: number };
   marketCap?: number;
   returnOnEquity?: number;
   fiftyTwoWeekHigh?: number;
@@ -96,6 +107,15 @@ export interface FundamentalData {
   athSales?: number;
   currentNetProfit?: number;
   athNetProfit?: number;
+  pledgePct?: number;
+  promoterHolding?: number;
+  sector?: { raw: string; isBanking?: boolean; isNBFC?: boolean; isFinance?: boolean };
+  ttmVsAth?: {
+    sales: { current: number; ath: number; gapPct: number; phase: string; trend: string };
+    netProfit: { current: number; ath: number; gapPct: number; phase: string; trend: string };
+  };
+  lastUpdated?: string;
+  dataAge?: { lastUpdated: string; updatedAt: string; fresh: boolean };
 }
 
 export interface HistoryQuote {
@@ -121,6 +141,8 @@ export interface AllStockItem {
   currentPrice?: number;
   basketSource?: string;
   score?: number;
+  auditScore?: number;
+  smartMoney?: number;
   strategy?: string;
   entryTime?: string;
   ath?: number;
@@ -128,6 +150,15 @@ export interface AllStockItem {
 
 export interface AuditData {
   allStocks: AllStockItem[];
+  totalUniverse?: number;
+  statusCounts?: {
+    total: number;
+    qualified: number;
+    rejected: number;
+    observation: number;
+    noSignal: number;
+    noData: number;
+  };
 }
 
 export interface WatchlistItem {
@@ -150,15 +181,19 @@ export interface TradeRecord {
   strategy?: string;
   status: 'OPEN' | 'CLOSED';
   notes?: string;
+  isPaper?: boolean;
+  paperId?: string;
 }
 
 export interface AlphaHubStock {
   symbol: string;
+  stockName?: string;
   sector?: string;
   capType: 'LARGE' | 'MID' | 'SMALL';
   basketSource?: string;
   strategy?: string;
   score?: number;
+  smartMoney?: number;
   entryPrice?: number;
   currentPrice?: number;
   target?: number;
@@ -168,6 +203,14 @@ export interface AlphaHubStock {
 
 export interface AlphaHubData {
   stocks: AlphaHubStock[];
+  summary?: {
+    total?: number;
+    large?: number;
+    mid?: number;
+    small?: number;
+    sectorStats?: Record<string, number>;
+  };
+  updatedAt?: string;
 }
 
 export interface BacktestData {

@@ -1,26 +1,32 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Suspense, lazy } from 'react';
-import { AnimatePresence } from 'framer-motion';
 import { Toaster } from 'sonner';
 import { HelmetProvider } from 'react-helmet-async';
 import { AuthProvider } from './context/AuthContext';
+import { TourProvider } from './context/TourContext';
 import AuthGuard from './components/auth/AuthGuard';
 import AppLayout from './components/layout/AppLayout';
+import PublicLayout from './components/layout/PublicLayout';
 import ErrorBoundary from './components/ErrorBoundary';
 import Skeleton from './components/ui/Skeleton';
+import { TourOverlay } from './components/tour/TourOverlay';
 
 // Home loads eagerly for fastest initial paint — all other pages are lazy
 import HomePage from './pages/Home';
 const LoginPage = lazy(() => import('./pages/Login'));
+const TwoFactorLoginPage = lazy(() => import('./pages/TwoFactorLogin'));
+const PinLoginPage = lazy(() => import('./pages/PinLogin'));
 const DashboardPage = lazy(() => import('./pages/Dashboard'));
 const AlphaHubPage = lazy(() => import('./pages/AlphaHub'));
+const ShortTermInvestingPage = lazy(() => import('./pages/ShortTermInvesting'));
+const GuidePage = lazy(() => import('./pages/Guide'));
 const PublicAnalysisPage = lazy(() => import('./pages/PublicAnalysis'));
 const StockFundamentalsPage = lazy(() => import('./pages/StockFundamentals'));
 const TradeJournalPage = lazy(() => import('./pages/TradeJournal'));
 const ProfilePage = lazy(() => import('./pages/Profile'));
 const EducationPage = lazy(() => import('./pages/Education'));
-const PricingPage = lazy(() => import('./pages/Pricing'));
 const AdminPanel = lazy(() => import('./pages/AdminPanel'));
+const AdminGrowthLabPage = lazy(() => import('./pages/AdminGrowthLab'));
 const MembershipPage = lazy(() => import('./pages/Marketplace'));
 const ConnectivityHubPage = lazy(() => import('./pages/Connect'));
 const BlogPage = lazy(() => import('./pages/Blog'));
@@ -29,16 +35,19 @@ const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicy'));
 const MethodologyPage = lazy(() => import('./pages/Methodology'));
 const AppHomePage = lazy(() => import('./pages/AppHome'));
 const AiAssistantPage = lazy(() => import('./pages/AiAssistant'));
-const DocsPage = lazy(() => import('./pages/DocsPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFound'));
 const ChartsTerminalPage = lazy(() => import('./pages/ChartsTerminal'));
 const ScreenerVerifyPage = lazy(() => import('./pages/ScreenerVerify'));
-const UserDashboardPage = lazy(() => import('./pages/UserDashboard'));
 const PublicStockCheckPage = lazy(() => import('./pages/PublicStockCheck'));
 const TermsOfServicePage = lazy(() => import('./pages/TermsOfService'));
 const DisclaimerPage = lazy(() => import('./pages/Disclaimer'));
 const AboutPage = lazy(() => import('./pages/About'));
 const ContactPage = lazy(() => import('./pages/Contact'));
+const ModelPortfolioPage = lazy(() => import('./pages/ModelPortfolio'));
+
+// Docs pages (lazy loaded)
+const DocLayout = lazy(() => import('./components/docs/DocLayout').then(m => ({ default: m.DocLayout })));
+const IntroPage = lazy(() => import('./pages/docs/IntroPage').then(m => ({ default: m.IntroPage })));
 
 import { ThemeProvider } from './context/ThemeContext';
 
@@ -65,27 +74,42 @@ const PageLoader = () => (
 function AnimatedRoutes() {
   const location = useLocation();
   return (
-    <AnimatePresence mode="wait">
+    <>
       <Routes location={location} key={location.pathname}>
-        {/* Public Marketing Routes */}
+        {/* Standalone Landing & Login (no PublicLayout wrapper) */}
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/pricing" element={<PricingPage />} />
-        <Route path="/connect" element={<ConnectivityHubPage />} />
-        <Route path="/check" element={<PublicStockCheckPage />} />
-        <Route path="/analysis/:symbol" element={<PublicAnalysisPage />} />
-        <Route path="/blog" element={<BlogPage />} />
-        <Route path="/blog/:slug" element={<BlogArticlePage />} />
-        <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
-        <Route path="/methodology" element={<MethodologyPage />} />
-        <Route path="/terms" element={<TermsOfServicePage />} />
-        <Route path="/disclaimer" element={<DisclaimerPage />} />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/contact" element={<ContactPage />} />
-        <Route path="/marketplace" element={<Navigate to="/license-desk" replace />} />
-        <Route path="/charts" element={<ChartsTerminalPage />} />
-        <Route path="/ai-assistant" element={<AiAssistantPage />} />
-        <Route path="/docs/*" element={<DocsPage />} />
+        <Route path="/login/verify" element={<TwoFactorLoginPage />} />
+
+        {/* Public Marketing Routes with Public Layout */}
+        <Route element={<PublicLayout />}>
+          <Route path="/pin-login" element={<PinLoginPage />} />
+          <Route path="/license-desk" element={<MembershipPage />} />
+          <Route path="/pricing" element={<Navigate to="/license-desk" replace />} />
+          <Route path="/connect" element={<ConnectivityHubPage />} />
+          <Route path="/check" element={<PublicStockCheckPage />} />
+          <Route path="/analysis" element={<Navigate to="/check" replace />} />
+          <Route path="/analysis/" element={<Navigate to="/check" replace />} />
+          <Route path="/analysis/:symbol" element={<PublicAnalysisPage />} />
+          <Route path="/stock" element={<Navigate to="/check" replace />} />
+          <Route path="/stock/" element={<Navigate to="/check" replace />} />
+          <Route path="/blog" element={<BlogPage />} />
+          <Route path="/blog/:slug" element={<BlogArticlePage />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+          <Route path="/methodology" element={<MethodologyPage />} />
+          <Route path="/model-portfolio" element={<ModelPortfolioPage />} />
+          <Route path="/terms" element={<TermsOfServicePage />} />
+          <Route path="/disclaimer" element={<DisclaimerPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/guide" element={<GuidePage />} />
+          <Route path="/marketplace" element={<Navigate to="/license-desk" replace />} />
+        </Route>
+
+        {/* Documentation Routes (Public) */}
+        <Route element={<DocLayout />}>
+          <Route path="/docs/*" element={<IntroPage />} />
+        </Route>
 
         {/* Authenticated SaaS Platform */}
         <Route 
@@ -95,8 +119,11 @@ function AnimatedRoutes() {
             </AuthGuard>
           }
         >
+<Route path="/charts" element={<ChartsTerminalPage />} />
+          <Route path="/ai-assistant" element={<AiAssistantPage />} />
           <Route path="/app" element={<AppHomePage />} />
           <Route path="/alpha-hub" element={<AlphaHubPage />} />
+          <Route path="/short-term" element={<ShortTermInvestingPage />} />
           <Route path="/screener" element={<DashboardPage key="screener" defaultTab="open" />} />
           <Route path="/screener-verify" element={<ScreenerVerifyPage />} />
           <Route path="/market" element={<DashboardPage key="market" defaultTab="hold" />} />
@@ -106,14 +133,14 @@ function AnimatedRoutes() {
           <Route path="/stock/:symbol" element={<StockFundamentalsPage />} />
           <Route path="/education" element={<EducationPage />} />
           <Route path="/admin" element={<AdminPanel />} />
-          <Route path="/license-desk" element={<MembershipPage />} />
+          <Route path="/admin/growth-lab" element={<AdminGrowthLabPage />} />
         </Route>
         
         {/* Redirects */}
-        <Route path="/dashboard" element={<UserDashboardPage />} />
+        <Route path="/dashboard" element={<Navigate to="/app" replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-    </AnimatePresence>
+    </>
   );
 }
 
@@ -124,11 +151,14 @@ function App() {
     <AuthProvider>
       <Toaster position="top-right" richColors closeButton expand={false} visibleToasts={5} duration={5000} toastOptions={{ style: { fontSize: '13px', fontWeight: 600 }, className: 'font-sans' }} />
       <Router>
+        <TourProvider>
         <ErrorBoundary>
         <Suspense fallback={<PageLoader />}>
           <AnimatedRoutes />
         </Suspense>
         </ErrorBoundary>
+        <TourOverlay />
+        </TourProvider>
       </Router>
     </AuthProvider>
     </ThemeProvider>
