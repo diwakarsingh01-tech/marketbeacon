@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { Activity, ArrowLeft, ArrowUpRight, Banknote, BookOpen, ChevronDown, CircleDollarSign, Info, Layers3, PieChart, ReceiptText, RefreshCw, ShieldCheck, TrendingDown, TrendingUp, WalletCards } from 'lucide-react';
 import { getApiUrl } from '../lib/api-utils';
@@ -12,7 +12,10 @@ const pct = (n: number) => `${n >= 0 ? '+' : ''}${(n || 0).toFixed(2)}%`;
 const dateLabel = (value?: string) => value ? new Date(`${value.slice(0, 10)}T12:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not available';
 
 const ModelPortfolio: React.FC = () => {
-  const [tab, setTab] = useState<Tab>('overview');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('view');
+  const tab: Tab = requestedTab && ['overview', 'holdings', 'closed', 'calendar', 'coverage', 'activity', 'methodology'].includes(requestedTab) ? requestedTab as Tab : 'overview';
+  const setTab = (next: Tab) => setSearchParams({ view: next }, { replace: true });
   const [overview, setOverview] = useState<any>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [expandedDate, setExpandedDate] = useState<string | null>(null);

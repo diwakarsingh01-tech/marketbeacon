@@ -1,5 +1,15 @@
 # MarketBeacon Pro release manifest
 
+## 2026-09-22 dashboard model portfolio snapshot
+
+- Live dashboard: `https://marketbeaconpro.com/app` (sign-in required).
+- Served frontend: `/var/www/marketbeacon/frontend/releases/snapshot-20260922`; `dist` and `current` point to this release. Previous release remains at `/var/www/marketbeacon/frontend/releases/portfolio-20260922` for rollback.
+- Replaced the quoted eight-tile Market overview strip with a live-data model portfolio snapshot: total value, overall return, realized and unrealized P&L, historical value chart and latest closed trade. The existing compact market context in the dashboard header remains.
+- Booked-trade and calendar links select the matching model portfolio tab through the `view` query parameter. No backend or trading logic was changed for this release.
+- Frontend and backend builds passed. Browser checks passed at 1440, 390 and 320 pixels on preview and deployed assets: values match the public API, chart renders, no horizontal overflow, links select the correct tabs, retry works and optional history failures preserve the summary.
+- Signed-in dashboard layout was tested with a browser-only auth fixture, without creating an account or accessing private customer data. Portfolio data came from public production endpoints.
+- Verification: `node scripts/verify-portfolio-snapshot.mjs https://marketbeaconpro.com`; screenshots/report in `audit_reports/portfolio-snapshot/`.
+
 ## 2026-09-22 model portfolio reporting
 
 - Live route: `https://marketbeaconpro.com/model-portfolio/`

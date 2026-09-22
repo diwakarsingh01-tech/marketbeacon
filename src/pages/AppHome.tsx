@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { getApiUrl, safeJsonParse } from '../lib/api-utils';
 import { authFetch } from '../lib/authFetch';
 import SEO from '../components/SEO';
+import ModelPortfolioSnapshot from '../components/ModelPortfolioSnapshot';
 import { BASKETS } from '../data/stocks';
 import type { IndexResult, WatchlistItem, TradeRecord, StockPriceResult, AllStockItem } from '../types';
 
@@ -332,7 +333,10 @@ const AppHome: React.FC = () => {
   const fmt = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 
-  const niftyObj = indices.find(idx => idx.name === 'NIFTY 50') || { name: 'NIFTY 50', price: null, change: null, ath: null };
+  const niftyObj = indices.find(idx => idx.name === 'NIFTY 50') || { name: 'NIFTY 50', price: null, change: null, ath: null } as any;
+  const sensexObj = indices.find(idx => idx.name === 'SENSEX') || { name: 'SENSEX', price: null, change: null } as any;
+  const bankObj = indices.find(idx => idx.name === 'BANK NIFTY') || { name: 'BANK NIFTY', price: null, change: null } as any;
+
 
 
 
@@ -344,34 +348,60 @@ const AppHome: React.FC = () => {
 
        <div className="p-4 md:p-6 lg:p-8 max-w-[1400px] mx-auto space-y-6">
 
-        {/* ── Decision desk hero ── */}
-        <section className="app-command relative overflow-hidden rounded-[2rem] border border-slate-800 bg-slate-950 p-6 text-white md:p-9">
+         {/* ── Decision desk hero — compact, proportional ── */}
+        <section className="app-command relative overflow-hidden rounded-[2rem] border border-slate-800 bg-slate-950 p-5 md:p-7 text-white">
           <div className="app-command-grid absolute inset-0 pointer-events-none" />
-          <div className="relative grid gap-8 lg:grid-cols-[1.35fr_.65fr] lg:items-end">
+          <div className="relative grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[.18em] ${tierColor === 'amber' ? 'border-amber-400/30 bg-amber-400/10 text-amber-300' : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'}`}>{tierLabel} workspace</span>
                 <span className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-[10px] font-bold text-slate-300">Research and tracking</span>
               </div>
-              <p className="mt-6 text-xs font-bold uppercase tracking-[.22em] text-emerald-300">Your decision desk</p>
-              <h1 className="mt-2 max-w-3xl text-3xl font-black tracking-tight md:text-5xl">
+              <p className="mt-4 text-xs font-bold uppercase tracking-[.22em] text-emerald-300">Your decision desk</p>
+              <h1 className="mt-2 max-w-3xl text-3xl font-black tracking-tight md:text-[2.5rem] leading-[1.05]">
                 {user?.name ? `${user.name.split(' ')[0]}, ` : ''}find the next action without the noise.
               </h1>
-              <p className="mt-4 max-w-2xl text-sm leading-6 text-slate-300 md:text-base">Screen ideas, verify the evidence, and monitor your positions from one place. Signals are research inputs; you remain in control of every decision.</p>
-              <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                <Link to="/screener" className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 transition hover:bg-emerald-400"><Search className="h-4 w-4"/>Audit a stock</Link>
-                <Link to="/alpha-hub" className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-5 py-3.5 text-sm font-bold text-white transition hover:border-cyan-400/50"><Sparkles className="h-4 w-4 text-cyan-300"/>Review qualified stocks</Link>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Screen ideas, verify the evidence, and monitor your positions from one place. Signals are research inputs; you remain in control of every decision.</p>
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                <Link to="/screener" className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-black text-slate-950 transition hover:bg-emerald-400"><Search className="h-4 w-4"/>Audit a stock</Link>
+                <Link to="/alpha-hub" className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-5 py-3 text-sm font-bold text-white transition hover:border-cyan-400/50"><Sparkles className="h-4 w-4 text-cyan-300"/>Review qualified stocks</Link>
               </div>
             </div>
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 backdrop-blur">
-              <p className="text-[10px] font-black uppercase tracking-[.2em] text-slate-500">Market context</p>
-              {niftyObj.price != null && niftyObj.change != null ? <>
-                <div className="mt-3 flex items-end justify-between gap-4"><div><p className="text-xs text-slate-400">NIFTY 50</p><p className="mt-1 text-3xl font-black tabular-nums">{niftyObj.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p></div><span className={`rounded-lg px-2.5 py-1 text-sm font-black ${niftyObj.change >= 0 ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>{niftyObj.change >= 0 ? '+' : ''}{niftyObj.change.toFixed(2)}%</span></div>
-                <p className="mt-4 border-t border-slate-800 pt-3 text-xs leading-5 text-slate-400">Use the index as context. Validate each stock on its own audit and chart.</p>
-              </> : <div className="mt-3"><p className="text-sm font-bold text-slate-300">Market feed unavailable</p><p className="mt-1 text-xs text-slate-500">You can still use saved research and portfolio tools.</p></div>}
+            {/* Compact market context — not the full overview, keeps hero balanced */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 backdrop-blur">
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] font-black uppercase tracking-[.2em] text-slate-500">Market context</p>
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              </div>
+              {niftyObj.price != null && niftyObj.change != null ? (
+                <>
+                  <div className="mt-2.5 flex items-baseline justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-bold tracking-widest text-slate-400">NIFTY 50</p>
+                      <p className="text-2xl font-black tabular-nums text-white leading-none mt-1">{niftyObj.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-lg px-2 py-1 text-xs font-black ${niftyObj.change >= 0 ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>{niftyObj.change >= 0 ? '+' : ''}{niftyObj.change.toFixed(2)}%</span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
+                    <div className="flex items-center justify-between rounded-lg bg-slate-950/60 border border-slate-800 px-2.5 py-2">
+                      <span className="text-[10px] font-bold text-slate-500">SENSEX</span>
+                      <span className="text-xs font-black tabular-nums text-white">{sensexObj.price != null ? sensexObj.price.toLocaleString('en-IN', { maximumFractionDigits: 0 }) : '—'}</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded-lg bg-slate-950/60 border border-slate-800 px-2.5 py-2">
+                      <span className="text-[10px] font-bold text-slate-500">BANK NIFTY</span>
+                      <span className="text-xs font-black tabular-nums text-white">{bankObj.price != null ? bankObj.price.toLocaleString('en-IN', { maximumFractionDigits: 0 }) : '—'}</span>
+                    </div>
+                  </div>
+                  <p className="mt-2.5 text-[10px] leading-4 text-slate-500">Benchmark context only. Validate each stock on its own audit.</p>
+                </>
+              ) : (
+                <div className="mt-3"><p className="text-sm font-bold text-slate-300">Market feed unavailable</p><p className="mt-1 text-xs text-slate-500">You can still use saved research and portfolio tools.</p></div>
+              )}
             </div>
           </div>
         </section>
+
+        <ModelPortfolioSnapshot />
 
         {/* ── Guided path ── */}
         <section aria-labelledby="start-here-title">
