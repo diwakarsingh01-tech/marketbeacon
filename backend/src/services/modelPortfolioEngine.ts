@@ -14,6 +14,7 @@ import { validateBatch9 } from './fundamentalAudit.js';
 import { runStrategyAnalysis } from './strategyService.js';
 import { STRATEGIES, BASKETS, MANUAL_SECTOR_MAP } from '../index.js';
 import { formatIstDate, getIstNow, isTradingDayStr } from '../utils/marketCalendarIst.js';
+import { eligibleModelBaskets, enrichModelTransactions, EXIT_TYPES } from './modelPortfolioReporting.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────
 export const MODEL_START_DATE = '2026-04-01';
@@ -25,7 +26,7 @@ export const POSITION_PCT = 2.5; // 10L/40 = 25k = 2.5%
 export const CAP_SLOTS = { LARGE: 20, MID: 12, SMALL: 8 }; // 50:30:20
 export const MCAP_LARGE_CR = 45000; // RULES.md: ≥45k Cr = Large
 export const MCAP_MID_CR = 15000;
-export const RULE_VERSION = '3.2-mp1';
+export const RULE_VERSION = '3.2-mp2';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 function generateTxnId(): string {
@@ -298,9 +299,11 @@ export async function simulateDay(dateStr: string): Promise<any> {
       // Re-run strategy to see if B/C/D tranche active at sliced point
       let avgTrigger: any = null;
       try {
-        const audit = await validateBatch9(h.symbol, sliced, 'Elite Basket');
-        if (audit.isPass) {
-          const stratRes: any = await runStrategyAnalysis(h.strategy_id, sliced, mcapCr*1e7, 'ALL', audit);
+        const strategy = STRATEGIES.find(s => s.id === h.strategy_id && s.isLive);
+        const basket = strategy ? eligibleModelBaskets(h.symbol, strategy, BASKETS)[0] : null;
+        const audit = basket ? await validateBatch9(h.symbol, sliced, basket) : null;
+        if (audit?.isPass && !audit.fundamentalDataMissing && audit.score >= FUND_THRESHOLD) {
+          const stratRes: any = await runStrategyAnalysis(h.strategy_id, sliced, mcapCr*1e7, basket!, audit);
           if (stratRes?.tranche && ['B','C','D'].includes(stratRes.tranche) && stratRes.isBuyZone) {
             // Strategy-specific averaging condition satisfied
             const drawdown = ((cmp - h.avg_cost)/h.avg_cost)*100;
@@ -324,7 +327,7 @@ export async function simulateDay(dateStr: string): Promise<any> {
               await db.run(`UPDATE model_portfolio_holdings SET quantity=?, avg_cost=?, cmp=?, current_value=?, weight_pct=?, unrealized_pnl=?, updated_at=CURRENT_TIMESTAMP WHERE symbol=?`, [newQty, newAvg, cmp, newQty*cmp, 0, newQty*cmp - newQty*newAvg, h.symbol]);
               const txnId = generateTxnId();
               await db.run(`INSERT INTO model_portfolio_transactions (txn_id, date, symbol, strategy, strategy_id, pattern, sector, cap_category, txn_type, quantity, price, capital_deployed, avg_cost, target_price, reason, rule_trigger, rule_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-                [txnId, dateStr, h.symbol, h.strategy, h.strategy_id, h.pattern, h.sector, cap, 'AVERAGE', addQty, cmp, addCost, newAvg, avgTrigger.target, `Averaging tranche ${avgTrigger.tranche} — strategy condition satisfied, drawdown ${((cmp-h.avg_cost)/h.avg_cost*100).toFixed(1)}%`, `STRATEGY:${h.strategy_id} TRANCHE:${avgTrigger.tranche}`, RULE_VERSION]);
+                [txnId, dateStr, h.symbol, h.strategy, h.strategy_id, h.pattern, h.sector, cap, 'AVERAGE', addQty, cmp, addCost, newAvg, h.target_price, `Averaging tranche ${avgTrigger.tranche} — strategy condition satisfied, drawdown ${((cmp-h.avg_cost)/h.avg_cost*100).toFixed(1)}%`, `STRATEGY:${h.strategy_id} TRANCHE:${avgTrigger.tranche}`, RULE_VERSION]);
               actions.push({ type:'AVERAGE', symbol:h.symbol, price:cmp, qty:addQty, tranche: avgTrigger.tranche });
               await auditTrail(dateStr, h.symbol, h.strategy_id, { cmp, avg_cost:h.avg_cost, drawdown: ((cmp-h.avg_cost)/h.avg_cost*100), tranche: avgTrigger.tranche }, { rule:'Averaging only if strategy tranche B/C/D active + isBuyZone', tranche: avgTrigger.tranche }, { action:'AVERAGE', addQty, newAvg }, 'Strategy-conditional averaging');
               h.quantity = newQty; h.avg_cost = newAvg;
@@ -339,7 +342,9 @@ export async function simulateDay(dateStr: string): Promise<any> {
         // Only log if meaningful drawdown to avoid noise
       }
       // Update CMP in DB for next iteration
-      await db.run(`UPDATE model_portfolio_holdings SET cmp=?, current_value=?, unrealized_pnl=?, unrealized_pct=?, updated_at=CURRENT_TIMESTAMP WHERE symbol=?`, [cmp, currentValue, unreal, (unreal/(h.quantity*h.avg_cost))*100, h.symbol]);
+      const finalValue = h.quantity * cmp;
+      const finalUnreal = finalValue - h.quantity * h.avg_cost;
+      await db.run(`UPDATE model_portfolio_holdings SET cmp=?, current_value=?, unrealized_pnl=?, unrealized_pct=?, updated_at=CURRENT_TIMESTAMP WHERE symbol=?`, [cmp, finalValue, finalUnreal, (finalUnreal/(h.quantity*h.avg_cost))*100, h.symbol]);
     }
   }
 
@@ -353,9 +358,10 @@ export async function simulateDay(dateStr: string): Promise<any> {
     const mcapCr = (sliced.quote.marketCap||0)/1e7;
     const cap = classifyCap(mcapCr);
     const sector = getSector(sym, sliced.screener?.industry);
-    // Fundamental qualification
+    // Audit once per symbol; the current audit uses the same rules for all baskets.
+    const symbolBaskets = Object.keys(BASKETS).filter(name => BASKETS[name].includes(sym));
     let audit: any = null;
-    try { audit = await validateBatch9(sym, sliced, 'Elite Basket'); } catch { continue; }
+    try { audit = await validateBatch9(sym, sliced, symbolBaskets[0]); } catch { continue; }
     const tech: any = { score: 0 };
     if (!audit.isPass || audit.score < FUND_THRESHOLD || audit.fundamentalDataMissing) {
       rejected.push({ symbol:sym, reason:`Fundamental fail score ${audit.score} / missing=${audit.fundamentalDataMissing}`, fund_score:audit.score });
@@ -366,13 +372,15 @@ export async function simulateDay(dateStr: string): Promise<any> {
     let best: any = null;
     for (const strat of STRATEGIES) {
       if (!strat.isLive) continue;
-      // ALL baskets qualify for model portfolio scan (union)
+      const basket = eligibleModelBaskets(sym, strat, BASKETS)[0];
+      if (!basket) continue;
       let res: any = null;
-      try { res = await runStrategyAnalysis(strat.id, sliced, (sliced.quote.marketCap||0), 'ALL', audit); } catch { continue; }
+      try { res = await runStrategyAnalysis(strat.id, sliced, (sliced.quote.marketCap||0), basket, audit); } catch { continue; }
       if (!res?.isBuyZone) continue;
+      if (!Number.isFinite(res.entryPrice) || res.entryPrice <= 0 || !Number.isFinite(res.target) || res.target <= res.entryPrice) continue;
       // Enforce D/E cap inside runStrategyAnalysis already via mandates, but double-check
       const roi = res.target && res.entryPrice ? ((res.target/res.entryPrice)-1)*100 : 0;
-      const cand = { symbol:sym, strategy:strat.name, strategy_id:strat.id, pattern: strat.name, entry: res.entryPrice, target: res.target, tranche: res.tranche, sector, cap, fund_score:audit.score, roi, bucket:'Elite Basket', sliced, audit };
+      const cand = { symbol:sym, strategy:strat.name, strategy_id:strat.id, pattern: strat.name, entry: res.entryPrice, target: res.target, tranche: res.tranche, sector, cap, fund_score:audit.score, roi, bucket:basket, sliced, audit };
       if (!best || cand.roi > best.roi) best = cand;
     }
     if (best) {
@@ -436,6 +444,7 @@ export async function simulateDay(dateStr: string): Promise<any> {
     await db.run(`INSERT INTO model_portfolio_transactions (txn_id, date, symbol, strategy, strategy_id, pattern, sector, cap_category, fund_score, txn_type, quantity, price, capital_deployed, avg_cost, target_price, portfolio_value, cash_balance, reason, rule_trigger, rule_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [txnId, dateStr, q.symbol, q.strategy, q.strategy_id, q.pattern, q.sector, q.cap, q.fund_score, 'BUY', qty, q.entry, deployed, q.entry, q.target, portfolioValue, cash, `Qualified fund ${q.fund_score} strategy ${q.strategy} tranche ${q.tranche}`, `FUND>=${FUND_THRESHOLD} + STRATEGY:${q.strategy_id} + SECTOR<=20% + CAP ${q.cap}`, RULE_VERSION]);
     actions.push({ type:'BUY', symbol:q.symbol, price:q.entry, qty, strategy:q.strategy, cap:q.cap, sector:q.sector });
+    await db.run('UPDATE model_portfolio_transactions SET bucket=? WHERE txn_id=?', [q.bucket, txnId]);
     await auditTrail(dateStr, q.symbol, q.strategy_id, { fund_score:q.fund_score, cap:q.cap, sector:q.sector, entry:q.entry, target:q.target, cashBefore: cash+deployed, sectorPctBefore:(secValBefore/portfolioValue*100) }, { rule:'FUND>=60 + STRATEGY isBuyZone + SECTOR<=20% + CAP_SLOTS 20:12:8 + CASH', capSlot:`${capCounts[q.cap]-1}->${capCounts[q.cap]}`, sectorLimit:'20%' }, { action:'BUY', qty, deployed, portfolioValue, cashAfter:cash }, 'Buy at entryPrice, full tranche');
   }
 
@@ -567,7 +576,29 @@ export async function getModelPortfolioOverview(): Promise<any> {
     sectorAlloc[s].value+=h.current_value; sectorAlloc[s].count++;
   });
   Object.values(sectorAlloc).forEach((v:any)=> v.pct = totalVal>0? (v.value/totalVal)*100 : 0);
-  const winRate = txnStats.total>0 ? (txnStats.wins/txnStats.total*100):0;
+  const exits = (txnStats.wins || 0) + (txnStats.losses || 0);
+  const winRate = exits > 0 ? (txnStats.wins / exits * 100) : 0;
+  const ledger = await db.all('SELECT * FROM model_portfolio_transactions ORDER BY date, id');
+  const coverage = {
+    strategies: STRATEGIES.map(strategy => ({
+      id: strategy.id, name: strategy.name, enabled: strategy.isLive, baskets: strategy.baskets,
+      universe_count: new Set(strategy.baskets.flatMap(name => BASKETS[name] || [])).size,
+      purchases: ledger.filter(t => t.strategy_id === strategy.id && t.txn_type === 'BUY').length,
+      open_positions: holdings.filter(h => h.strategy_id === strategy.id).length,
+      booked_exits: ledger.filter(t => t.strategy_id === strategy.id && EXIT_TYPES.includes(t.txn_type)).length,
+    })),
+    baskets: Object.entries(BASKETS).map(([name, symbols]) => ({
+      name, universe_count: new Set(symbols).size,
+      enabled_strategies: STRATEGIES.filter(s => s.isLive && s.baskets.includes(name)).length,
+      open_positions: holdings.filter(h => symbols.includes(h.symbol)).length,
+      purchases: ledger.filter(t => t.txn_type === 'BUY' && symbols.includes(t.symbol)).length,
+    })),
+    historical_unrecorded_baskets: ledger.filter(t => t.txn_type === 'BUY' && !t.bucket).length,
+    historical_outside_current_mapping: ledger.filter(t => {
+      const strategy = STRATEGIES.find(s => s.id === t.strategy_id);
+      return t.txn_type === 'BUY' && strategy && !eligibleModelBaskets(t.symbol, strategy, BASKETS).length;
+    }).length,
+  };
   // Best/worst
   const best = await db.get(`SELECT * FROM model_portfolio_transactions WHERE pnl IS NOT NULL ORDER BY pnl DESC LIMIT 1`);
   const worst = await db.get(`SELECT * FROM model_portfolio_transactions WHERE pnl IS NOT NULL ORDER BY pnl ASC LIMIT 1`);
@@ -586,7 +617,8 @@ export async function getModelPortfolioOverview(): Promise<any> {
       cap_alloc: { actual: capCounts, target: CAP_SLOTS, value: capValue, actual_pct: { LARGE: totalVal? capValue.LARGE/totalVal*100:0, MID: totalVal? capValue.MID/totalVal*100:0, SMALL: totalVal? capValue.SMALL/totalVal*100:0 }, target_pct: { LARGE:50, MID:30, SMALL:20 } },
       sector_alloc: sectorAlloc,
     },
-    holdings,
+    holdings: holdings.map(h => ({ ...h, current_baskets: Object.entries(BASKETS).filter(([, symbols]) => symbols.includes(h.symbol)).map(([name]) => name) })),
+    coverage,
     stats: { total_trades: txnStats.total||0, wins: txnStats.wins||0, losses: txnStats.losses||0, win_rate: Math.round(winRate*100)/100, best_trade: best||null, worst_trade: worst||null, avg_pnl: txnStats.avgPnl||0 },
     last_journal: latest||null,
     data_freshness: { last_calculation: latest?.date||null, holdings_last_updated: holdings[0]?.updated_at||null }
@@ -599,7 +631,10 @@ export async function getModelPortfolioJournal(limit=100, offset=0, filters:any=
   if (filters.symbol) { where+=' AND symbol=?'; params.push(filters.symbol); }
   if (filters.strategy_id) { where+=' AND strategy_id=?'; params.push(filters.strategy_id); }
   if (filters.txn_type) { where+=' AND txn_type=?'; params.push(filters.txn_type); }
-  const txns = await db.all(`SELECT * FROM model_portfolio_transactions WHERE ${where} ORDER BY date DESC, id DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
+  const page = await db.all(`SELECT * FROM model_portfolio_transactions WHERE ${where} ORDER BY date DESC, id DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
+  const history = await db.all('SELECT * FROM model_portfolio_transactions ORDER BY date ASC, id ASC');
+  const enriched = new Map(enrichModelTransactions(history, BASKETS).map(row => [row.id, row]));
+  const txns = page.map(row => enriched.get(row.id));
   const total = (await db.get(`SELECT COUNT(*) as c FROM model_portfolio_transactions WHERE ${where}`, params))?.c||0;
   return { txns, total, limit, offset };
 }

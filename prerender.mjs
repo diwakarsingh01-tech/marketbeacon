@@ -23,6 +23,7 @@ async function fetchBlogPosts() {
 }
 
 const staticRoutes = [
+  { path: "/model-portfolio", title: "Model Portfolio - Trades and Profit Calendar | MarketBeacon Pro", desc: "Review model portfolio buy and sell dates, execution prices, strategy targets, booked profit, open holdings and monthly realized P&L." },
 
   { path: "/about",       title: "About MarketBeacon Pro — Institutional Stock Research",    desc: "Learn about MarketBeacon Pro, our ABCD Tranche logic, and the team behind India institutional stock research platform." },
   { path: "/contact",     title: "Contact MarketBeacon Pro — Support & Inquiries",              desc: "Get in touch with MarketBeacon Pro for support, partnerships, and feedback. We typically respond within 24 hours." },

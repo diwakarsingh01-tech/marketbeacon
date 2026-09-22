@@ -1,5 +1,19 @@
 # MarketBeacon Pro release manifest
 
+## 2026-09-22 model portfolio reporting
+
+- Live route: `https://marketbeaconpro.com/model-portfolio/`
+- Frontend release: `/var/www/marketbeacon/frontend/releases/portfolio-20260922`
+- Previous served frontend: `/var/www/marketbeacon/frontend/backups/portfolio-20260922`
+- Previous backend engine: `/opt/marketbeacon-backend/backups/portfolio-20260921-2000/modelPortfolioEngine.js`
+- Only `services/modelPortfolioEngine.js` and the new `services/modelPortfolioReporting.js` were deployed to the existing backend; unrelated local backend edits were not deployed.
+- Rule version `3.2-mp2` enforces existing strategy/basket eligibility for new entries and averaging. Historical transactions were not reset or recalculated.
+- Closed trades include original purchases, averaging history, dates, prices, targets, reasons, quantity and realized P&L. Monthly calendar reconciles to the transaction ledger. Complete journal pagination replaces the 500-row display limit.
+- All 10 configured strategies and four baskets are active; frontend/backend configurations agree. S&R, Cup with Handle and RHS have no historical purchases. Current basket membership is explicitly distinguished from historical attribution: 46 purchases lack a recorded basket, and 34 are outside today's eligibility mapping.
+- Verified 53 recorded transactions, six exits and INR 16,347 realized P&L; last calculation 2026-09-21. Missing historical basket attribution remains marked as unavailable.
+- Frontend/backend builds and 129 backend tests passed. Browser checks passed on production at 1440, 390 and 320 pixels with no page errors or horizontal page overflow. Calendar day drill-down, month navigation, filters and complete entry history were checked.
+- Repeat browser verification: `node scripts/verify-model-portfolio.mjs https://marketbeaconpro.com`. Screenshots and the report are in `audit_reports/model-portfolio/`.
+
 ## 2026-09-16 production release
 
 - Application version: `18.6.0-PRO`
