@@ -10,7 +10,7 @@ export function OrganizationSchema() {
     '@type': 'Organization',
     name: SITE_NAME,
     url: SITE_URL,
-    logo: `${SITE_URL}/favicon.svg`,
+    logo: `${SITE_URL}/icons/icon-512.png`,
     description: 'India\'s institutional stock research tool. Institutional Audit Scores, ABCD Tranche Logic & real-time screening.',
     foundingDate: '2025',
     contactPoint: {
@@ -102,7 +102,7 @@ export function ArticleSchema({
     publisher: {
       '@type': 'Organization',
       name: SITE_NAME,
-      logo: `${SITE_URL}/favicon.svg`,
+      logo: `${SITE_URL}/icons/icon-512.png`,
     },
   };
 

@@ -1,27 +1,25 @@
 <svg width="1200" height="630" viewBox="0 0 1200 630" fill="none" xmlns="http://www.w3.org/2000/svg">
   <rect width="1200" height="630" fill="#0A1628"/>
   <!-- subtle beacon beam -->
-  <path d="M 600 315 L 900 120 L 900 250 Z" fill="#D4AF37" opacity="0.08"/>
+  <path d="M 600 315 L 900 120 L 900 250 Z" fill="#DDB52F" opacity="0.08"/>
   <rect x="60" y="60" width="1080" height="510" rx="24" fill="none" stroke="#1e293b" stroke-width="1.5" opacity="0.5"/>
   <!-- Center icon -->
   <svg x="540" y="110" width="120" height="120" viewBox="0 0 100 100" fill="none">
-    <path d="M 18 58 A 38 38 0 1 1 82 18" stroke="#ffffff" stroke-width="5" fill="none" stroke-linecap="round"/>
-    <path d="M 84 28 A 38 38 0 0 1 86 52" stroke="#ffffff" stroke-width="5" fill="none" stroke-linecap="round"/>
-    <path d="M 12 84 C 22 76, 32 78, 42 84 C 52 90, 68 88, 88 74 C 78 82, 58 96, 38 90 C 22 86, 14 84, 12 84Z" fill="#ffffff"/>
-    <path d="M 38 78 L 40 34 L 60 34 L 62 78 Z" fill="#ffffff"/>
-    <path d="M 42 34 L 38 26 L 62 26 L 58 34 Z" fill="#ffffff"/>
-    <path d="M 40 26 L 60 26 L 58 18 L 42 18 Z" fill="#ffffff"/>
-    <path d="M 36 18 L 50 6 L 64 18 Z" fill="#ffffff"/>
-    <rect x="44" y="28" width="12" height="5" rx="1" fill="#D4AF37"/>
-    <path d="M 58 27 L 92 12 L 92 42 Z" fill="#D4AF37"/>
-    <rect x="18" y="48" width="4.5" height="18" rx="0.8" fill="#ffffff"/><rect x="27" y="62" width="4.5" height="12" rx="0.8" fill="#D4AF37"/>
-    <rect x="66" y="50" width="4.5" height="16" rx="0.8" fill="#D4AF37"/><rect x="74" y="56" width="5" height="20" rx="0.8" fill="#ffffff"/><rect x="83.5" y="48" width="4.5" height="18" rx="0.8" fill="#D4AF37"/>
+    <rect width="100" height="100" rx="22" fill="#0A1628" stroke="#26354A" stroke-width="2"/>
+    <path d="M57 28 91 15v31L57 34Z" fill="#DDB52F"/>
+    <path d="M38 31h22l-3-9H41l-3 9Z" fill="#FFFFFF"/>
+    <path d="m36 22 13-12 13 12H36Z" fill="#FFFFFF"/>
+    <rect x="42" y="31" width="14" height="7" rx="2" fill="#DDB52F"/>
+    <path d="M41 39h16l5 39H36l5-39Z" fill="#FFFFFF"/>
+    <path d="M46 47h7v9h-7zM44 63h11v15H44z" fill="#0A1628"/>
+    <path d="M17 82c11-8 20-8 31 0 11 8 23 7 36-3-12 15-29 17-43 9-9-5-16-7-24-6Z" fill="#DDB52F"/>
+    <path d="M14 84c11-5 20-3 29 2 13 8 28 7 43-5" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
   </svg>
-  <text x="600" y="295" text-anchor="middle" font-family="Inter, Outfit, system-ui, sans-serif" font-size="52" font-weight="900" fill="#ffffff" letter-spacing="-1">Market<tspan fill="#D4AF37">Beacon</tspan><tspan fill="#ffffff" font-size="28" baseline-shift="super"> Pro</tspan></text>
-  <text x="600" y="325" text-anchor="middle" font-family="Inter, Outfit, sans-serif" font-size="14" font-weight="500" fill="#E2E8F0" letter-spacing="3">WEEKEND KA SYSTEM. HAFTE BHAR KA DISCIPLINE.</text>
-  <line x1="500" y1="350" x2="700" y2="350" stroke="#D4AF37" stroke-width="1.5" opacity="0.6"/>
+  <text x="600" y="295" text-anchor="middle" font-family="Inter, Outfit, system-ui, sans-serif" font-size="52" font-weight="900" fill="#ffffff" letter-spacing="0">Market<tspan fill="#DDB52F">Beacon</tspan><tspan fill="#ffffff" font-size="28" baseline-shift="super"> Pro</tspan></text>
+  <text x="600" y="325" text-anchor="middle" font-family="Inter, Outfit, sans-serif" font-size="14" font-weight="500" fill="#E2E8F0" letter-spacing="0">WEEKEND KA SYSTEM. HAFTE BHAR KA DISCIPLINE.</text>
+  <line x1="500" y1="350" x2="700" y2="350" stroke="#DDB52F" stroke-width="1.5" opacity="0.6"/>
   <text x="600" y="385" text-anchor="middle" font-family="Inter, Outfit, sans-serif" font-size="15" font-weight="500" fill="#94a3b8" letter-spacing="0.5">No tips — only process. Institutional screening for NSE.</text>
-  <rect x="420" y="410" width="360" height="44" rx="22" fill="#D4AF37"/>
-  <text x="600" y="438" text-anchor="middle" font-family="Inter, Outfit, sans-serif" font-size="14" font-weight="800" fill="#0A1628" letter-spacing="1">marketbeaconpro.com</text>
+  <rect x="420" y="410" width="360" height="44" rx="22" fill="#DDB52F"/>
+  <text x="600" y="438" text-anchor="middle" font-family="Inter, Outfit, sans-serif" font-size="14" font-weight="800" fill="#0A1628" letter-spacing="0">marketbeaconpro.com</text>
   <text x="600" y="505" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#64748b" letter-spacing="0.3">Educational only. Not SEBI-registered advice. Market investments are subject to risk.</text>
 </svg>

@@ -1,5 +1,14 @@
 # MarketBeacon Pro release manifest
 
+## 2026-09-22 unified brand icon
+
+- Live site: `https://marketbeaconpro.com`
+- Frontend release: `/var/www/marketbeacon/frontend/releases/brand-icon-20260922`
+- Standardized the website, navigation, install prompt, favicon, Apple touch icon, PWA icons, structured data and social preview on one navy, white and gold lighthouse mark.
+- Added dedicated 16px and 32px browser assets plus a safe-zone-padded Android maskable icon.
+- Raster assets are generated from `public/brand-mark.svg` by `scripts/generate-brand-assets.mjs` to prevent future visual drift.
+- Frontend build and 69-route prerender passed; desktop rendering and all generated image dimensions were visually verified before deployment.
+
 ## 2026-09-22 dashboard model portfolio snapshot
 
 - Live dashboard: `https://marketbeaconpro.com/app` (sign-in required).

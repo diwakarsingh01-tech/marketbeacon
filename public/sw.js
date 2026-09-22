@@ -1,5 +1,5 @@
-const CACHE = 'marketbeacon-v3';
-const PRECACHE = ['/', '/manifest.json'];
+const CACHE = 'marketbeacon-v4';
+const PRECACHE = ['/', '/manifest.json', '/brand-mark.svg'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

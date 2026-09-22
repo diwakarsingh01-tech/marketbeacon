@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, Download, Share } from 'lucide-react';
+import BrandLogo from './brand/BrandLogo';
 
 export default function InstallPrompt() {
   const [show, setShow] = useState(false);
@@ -78,12 +79,8 @@ export default function InstallPrompt() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
           {/* Logo & Info */}
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 shrink-0 bg-gradient-to-br from-[#00d09c]/15 to-blue-500/15 border border-[#00d09c]/30 rounded-2xl flex items-center justify-center shadow-lg shadow-black/20">
-              <svg viewBox="0 0 40 40" fill="none" className="w-6 h-6">
-                <path d="M20 2L36 11V29L20 38L4 29V11L20 2Z" fill="#020617" stroke="#00d09c" strokeWidth="2.5"/>
-                <path d="M12 28V18L20 12L28 18V28" stroke="#00d09c" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                <circle cx="20" cy="20" r="3" fill="#00d09c" />
-              </svg>
+            <div className="w-12 h-12 shrink-0 flex items-center justify-center shadow-lg shadow-black/20">
+              <BrandLogo size={48} hideText />
             </div>
             
             <div className="min-w-0">
