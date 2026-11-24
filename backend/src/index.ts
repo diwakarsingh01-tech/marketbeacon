@@ -1239,9 +1239,12 @@ app.get('/api/public/analysis/:symbol', async (req, res) => {
     const qualified = qualifiedResults;
 
     const capCr = (snap.quote?.marketCap || 0) / 10000000;
-    // Fixed thresholds per user's Excel formula:
-    // Large > ₹1,00,000 Cr | Mid > ₹33,000 Cr | Small > ₹15,000 Cr | Micro ≤ ₹15,000 Cr (included in Small)
-    const basketType = capCr > 100000 ? 'LARGE' : (capCr > 33000 ? 'MID' : 'SMALL');
+    // Owner rule (9-Nov-2026) — must mirror services/capBuckets.js:
+    // >= 1,00,000 Cr LARGE | >= 33,000 Cr MID | >= 15,000 Cr SMALL | < 15,000 Cr MICRO.
+    // Unknown market cap (ETF / index / data gap) is null, never a fake MICRO.
+    const basketType = capCr > 0
+      ? (capCr >= 100000 ? 'LARGE' : capCr >= 33000 ? 'MID' : capCr >= 15000 ? 'SMALL' : 'MICRO')
+      : null;
 
     // Extract ABCD levels for the primary strategy
     const primaryStrat = qualified[0];
