@@ -491,7 +491,7 @@ app.get('/api/og/:symbol', async (req, res) => {
             const currentPrice = lastQuote.close || sRes.entryPrice || 0;
             if (currentPrice && sRes.target) {
               const potential = ((sRes.target / currentPrice) - 1) * 100;
-              if (potential > maxUpside) maxUpside = Math.round(potential);
+              if (potential > 0 && (maxUpside === null || potential > maxUpside)) maxUpside = Math.round(potential);
             }
           }
         }
@@ -1222,7 +1222,7 @@ app.get('/api/public/analysis/:symbol', async (req, res) => {
 
     const audit = await validateBatch9(symbol, snap, symbolBasket);
 
-    let maxUpside = 30; // Default Institutional Target
+    let maxUpside: number | null = null; // no fabricated default target
     const qualifiedResults: any[] = [];
     for (const s of STRATEGIES) {
       const sRes: any = await runStrategyAnalysis(s.id, snap, snap.quote.marketCap, symbolBasket);
@@ -1258,8 +1258,10 @@ app.get('/api/public/analysis/:symbol', async (req, res) => {
           a: { price: Math.round(lastPrice), date: new Date().toISOString() },
           b: { price: Math.round(lastPrice * 0.90), date: '' },
           c: { price: Math.round(lastPrice * 0.81), date: '' },
-          d: { price: Math.round(lastPrice * 0.73), date: '' }
-       };
+          d: { price: Math.round(lastPrice * 0.73), date: '', synthetic: true }
+       } as any;
+       (abcd as any).synthetic = true;
+       (abcd as any).source = 'CLOSE_REFERENCE';
     }
 
     function r0(v: number) { return Math.round(v); }
@@ -1900,56 +1902,70 @@ app.post('/api/admin/waitlist/:id/reject', authenticateToken, requireAdmin, asyn
 
 app.get('/api/market-indices', async (req, res) => {
   try {
-    const symbols = ['^NSEI', '^NSEBANK', '^BSESN'];
+    // INR-focused overview: Large/Mid/Small cap + Gold/Silver in INR (via ETFs)
+    const indexDefs: Array<{ symbol: string; name: string; fallback?: string }> = [
+      { symbol: '^NSEI', name: 'NIFTY 50' },
+      { symbol: '^BSESN', name: 'SENSEX' },
+      { symbol: '^NSEBANK', name: 'BANK NIFTY' },
+      { symbol: '^CNX100', name: 'LARGE CAP', fallback: 'NIFTY100.NS' },
+      { symbol: 'NIFTY_MIDCAP_100.NS', name: 'MID CAP', fallback: 'NIFTY_MIDCAP_100.NS' },
+      { symbol: 'NIFTY_SMALLCAP_100.NS', name: 'SMALL CAP', fallback: '^CNXSC' },
+      { symbol: 'GOLDBEES.NS', name: 'GOLD (INR)' },
+      { symbol: 'SILVERBEES.NS', name: 'SILVER (INR)' },
+    ];
     const status = getMarketStatus();
-    const results = await Promise.all(
-      symbols.map(async (symbol) => {
+
+    const getTrueAth = async (symbol: string, fallbackHigh: number | null): Promise<number | null> => {
+      try {
+        const r = await axios.get(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1mo&range=max`, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'Accept': 'application/json' },
+          timeout: 6000
+        });
+        const result = r.data.chart.result[0];
+        const highs: number[] = result.indicators.quote[0].high.filter((v: any) => typeof v === 'number' && isFinite(v));
+        const maxHigh = highs.length ? Math.max(...highs) : null;
+        // Use maxHigh if it exceeds 52W high, otherwise keep 52W high (covers Yahoo meta gap)
+        if (maxHigh != null && fallbackHigh != null) return Math.max(maxHigh, fallbackHigh);
+        return maxHigh ?? fallbackHigh;
+      } catch { return fallbackHigh; }
+    };
+
+    const fetchOne = async (def: typeof indexDefs[number]) => {
+      const trySymbols = [def.symbol, ...(def.fallback ? [def.fallback] : [])];
+      for (const symbol of trySymbols) {
         try {
-          // Fetch directly from Yahoo query2 API (which is free from cloud IP rate-limit blocks)
-          const response = await axios.get(`https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`, {
+          const response = await axios.get(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`, {
             headers: {
               'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
               'Accept': 'application/json'
-            }
+            },
+            timeout: 7000
           });
           const quote = response.data.chart.result[0].meta;
           const price = quote.regularMarketPrice;
-          const ath = quote.fiftyTwoWeekHigh;
+          const fiftyTwoHigh = quote.fiftyTwoWeekHigh;
+          const ath = await getTrueAth(symbol, fiftyTwoHigh);
           const prevClose = quote.chartPreviousClose || price;
           const change = ((price - prevClose) / prevClose) * 100;
-
-          return {
-            name: symbol === '^NSEI' ? 'NIFTY 50' : (symbol === '^NSEBANK' ? 'BANK NIFTY' : 'SENSEX'),
-            price,
-            ath,
-            openPrice: prevClose,
-            change
-          };
+          return { name: def.name, symbol, price, ath, openPrice: prevClose, change };
         } catch (e: any) {
-          console.warn(`⚠️ [Indices Fallback] query2 failed for ${symbol}: ${e.message}. Attempting library fallback...`);
+          if (symbol !== trySymbols[trySymbols.length - 1]) continue;
+          console.warn(`⚠️ [Indices Fallback] query2 failed for ${def.name} (${symbol}): ${e.message}. Attempting library fallback...`);
           try {
             const quote: any = await yahooFinance.quote(symbol);
-            return {
-              name: symbol === '^NSEI' ? 'NIFTY 50' : (symbol === '^NSEBANK' ? 'BANK NIFTY' : 'SENSEX'),
-              price: quote.regularMarketPrice,
-              ath: quote.fiftyTwoWeekHigh,
-              openPrice: quote.regularMarketOpen,
-              change: quote.regularMarketChangePercent
-            };
+            const fiftyTwoHigh = quote.fiftyTwoWeekHigh;
+            const ath = await getTrueAth(symbol, fiftyTwoHigh);
+            return { name: def.name, symbol, price: quote.regularMarketPrice, ath, openPrice: quote.regularMarketOpen, change: quote.regularMarketChangePercent };
           } catch (err: any) {
-            console.error(`❌ [Indices Fallback] Library fallback also failed for ${symbol}: ${err.message}.`);
-            return {
-              name: symbol === '^NSEI' ? 'NIFTY 50' : (symbol === '^NSEBANK' ? 'BANK NIFTY' : 'SENSEX'),
-              price: null,
-              ath: null,
-              openPrice: null,
-              change: null,
-              unavailable: true
-            };
+            console.error(`❌ [Indices Fallback] Library fallback also failed for ${def.name}: ${err.message}.`);
+            return { name: def.name, symbol: def.symbol, price: null, ath: null, openPrice: null, change: null, unavailable: true };
           }
         }
-      })
-    );
+      }
+      return { name: def.name, symbol: def.symbol, price: null, ath: null, openPrice: null, change: null, unavailable: true };
+    };
+
+    const results = await Promise.all(indexDefs.map(fetchOne));
     res.json({ status, results });
   } catch (error: any) {
     res.status(500).json({ error: error.message });

@@ -10,7 +10,10 @@ export async function validateBatch9(symbol: string, snap: any, basketName: stri
     return isNaN(parsed) ? fallback : parsed;
   };
 
-  const pe = safeParse(scr.peRatio) || safeParse(quote.pe) || 45;
+  const peParsed = safeParse(scr.peRatio) || safeParse(quote.pe) || 0;
+  // Never fabricate a PE: a loss-making / missing-EPS stock has no trailing PE.
+  const hasPeData = Number.isFinite(peParsed) && peParsed > 0;
+  const pe = hasPeData ? peParsed : 0;
   const forwardPe = safeParse(scr.forwardPE) || 0; // Forward PE (if available from data source)
   
   // Normalize PE: when current PE is inflated due to temporary EPS drop,
@@ -341,8 +344,8 @@ export async function validateBatch9(symbol: string, snap: any, basketName: stri
       else growthScore += 1.55; // deep decline: minimal score (7% of 22.35)
     }
   } else {
-    growthChecks.push({ label: 'Sales Growth', value: 'N/A', pass: true });
-    growthScore += 2.21; // 10% of 22.35
+    // Missing ATH sales history must not read as PASS nor earn points.
+    growthChecks.push({ label: 'Sales (vs ATH)', value: 'N/A (no ATH sales base)', pass: 'NO DATA' });
   }
   
   // EPS / Profit vs ATH (42% of total growth score = 9.42 points max)
@@ -359,8 +362,8 @@ export async function validateBatch9(symbol: string, snap: any, basketName: stri
       else growthScore += 1.55; // deep decline: minimal score (7% of 22.35)
     }
   } else {
-    growthChecks.push({ label: 'Net Profit', value: 'N/A', pass: true });
-    growthScore += 2.21; // 10% of 22.35
+    // Missing ATH profit history must not read as PASS nor earn points.
+    growthChecks.push({ label: 'Net Profit', value: 'N/A (no ATH profit base)', pass: 'NO DATA' });
   }
   
   // Additional trend signals (16% of total growth score = 3.57 points max)
@@ -423,7 +426,10 @@ export async function validateBatch9(symbol: string, snap: any, basketName: stri
   // Use normalized PE for hard reject decisions
   const peForRejectCheck = normalizedPe > 0 ? normalizedPe : pe;
   
-  if (peDataIssue || (pe3Y <= 0 && pe5Y <= 0)) {
+  if (!hasPeData) {
+    peMedianScore = 0;
+    peMedianChecks.push({ label: 'PE (trailing)', value: 'N/A (no reliable P/E)', pass: 'NO PE DATA' });
+  } else if (peDataIssue || (pe3Y <= 0 && pe5Y <= 0)) {
     if (peForRejectCheck > 80) {
       peHardReject = true;
       if (peDataIssue) {
