@@ -43,6 +43,7 @@ const ScreenerVerifyPage = lazy(() => import('./pages/ScreenerVerify'));
 const PublicStockCheckPage = lazy(() => import('./pages/PublicStockCheck'));
 const TermsOfServicePage = lazy(() => import('./pages/TermsOfService'));
 const DisclaimerPage = lazy(() => import('./pages/Disclaimer'));
+const SecurityDisclosurePage = lazy(() => import('./pages/SecurityDisclosure'));
 const AboutPage = lazy(() => import('./pages/About'));
 const ContactPage = lazy(() => import('./pages/Contact'));
 const ModelPortfolioPage = lazy(() => import('./pages/ModelPortfolio'));
@@ -102,6 +103,7 @@ function AnimatedRoutes() {
         <Route path="/model-portfolio" element={<ModelPortfolioPage />} />
         <Route path="/terms" element={<TermsOfServicePage />} />
         <Route path="/disclaimer" element={<DisclaimerPage />} />
+        <Route path="/security/disclosure" element={<SecurityDisclosurePage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/guide" element={<GuidePage />} />
