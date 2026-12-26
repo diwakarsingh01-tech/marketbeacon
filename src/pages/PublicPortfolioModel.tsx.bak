@@ -1,0 +1,601 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Share2,
+  ArrowUpRight,
+  Lock,
+  Zap,
+  Clock,
+  Sparkles,
+  BarChart3,
+  TrendingUp,
+  Target,
+  Shield,
+  Layers,
+  Calculator,
+  Download,
+  RefreshCw,
+} from 'lucide-react';
+
+import { safeJsonParse, getApiUrl } from '../lib/api-utils';
+import { useAuth } from '../context/AuthContext';
+import UpgradeModal from '../components/modals/UpgradeModal';
+import { Confetti } from '../components/ui/Confetti';
+import DataFreshnessBadge from '../components/ui/DataFreshnessBadge';
+import { toast } from 'sonner';
+import { Helmet } from 'react-helmet-async';
+import SEO from '../components/SEO';
+import { OrganizationSchema, BreadcrumbSchema } from '../components/StructuredData';
+import Breadcrumbs from '../components/ui/Breadcrumbs';
+
+const API_URL = getApiUrl();
+
+interface PortfolioStock {
+  symbol: string;
+  company: string;
+  sector: string;
+  basket: 'Quality' | 'Mid-Vol' | 'Small-Cap';
+  entryA: number;
+  entryB: number;
+  entryC: number;
+  entryD: number;
+  targetA: number;
+  targetAtilda: number;
+  currentPrice: number;
+  qty: number;
+  invested: number;
+  currentValue: number;
+  pnl: number;
+  pnlPct: number;
+  status: 'OPEN' | 'TARGET_HIT' | 'AVERAGING' | 'RECOVERED';
+  lastBuyPrice: number;
+  lastBuyDate: string;
+  upside: number;
+  abcD: { A: number; B: number; C: number; D: number; Atilda: number };
+}
+
+interface PortfolioData {
+  positions: PortfolioStock[];
+  summary: {
+    startingCapital: number;
+    currentValue: number;
+    totalInvested: number;
+    cashBalance: number;
+    totalReturn: number;
+    totalReturnPct: number;
+    winRate: number;
+    wins: number;
+    losses: number;
+    openPositions: number;
+  };
+  sectors: Array<{
+    sector: string;
+    allocation: number;
+    allocationPct: number;
+    stocks: number;
+    value: number;
+  }>;
+  methodology: string;
+  lastUpdated: string;
+  disclaimer: string;
+}
+
+const PublicPortfolioModelPage: React.FC = () => {
+  const [data, setData] = useState<PortfolioData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedSector, setSelectedSector] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<'symbol' | 'pnlPct' | 'currentValue' | 'status'>('symbol');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const { user } = useAuth();
+  const [showUpgrade, setShowUpgrade] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
+  const [voucherCode, setVoucherCode] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+
+  const isProOrAbove = user?.tier === 'pro' || user?.tier === 'alpha';
+
+  const handleRedeemVoucher = async () => {
+    if (!voucherCode.trim()) return;
+    if (!user) {
+      setVoucherError('Please log in first to redeem a voucher code.');
+      return;
+    }
+    setRedeeming(true);
+    setVoucherError(null);
+    try {
+      const res = await fetch(`${API_URL}/api/user/redeem-voucher`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ code: voucherCode.trim().toUpperCase() })
+      });
+      const result = await safeJsonParse(res);
+      if (res.ok && !result.error) {
+        setShowConfetti(true);
+        setTimeout(() => { window.location.reload(); }, 3000);
+      } else {
+        setVoucherError(result.error || 'Invalid voucher code.');
+      }
+    } catch (e) {
+      setVoucherError('Network error. Please try again.');
+    } finally {
+      setRedeeming(false);
+    }
+  };
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/public/portfolio/model`);
+        const d = await safeJsonParse(res);
+        if (res.ok && !d.error) setData(d);
+      } catch (e) {
+        console.error('Failed to fetch portfolio model:', e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
+
+  const handleSort = (field: 'symbol' | 'pnlPct' | 'currentValue' | 'status') => {
+    if (sortBy === field) {
+      setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortBy(field);
+      setSortDir('asc');
+    }
+  };
+
+  const handleShare = () => {
+    if (navigator.share) {
+      navigator.share({
+        title: 'MarketBeacon Pro: Hemant Swing Portfolio Model',
+        text: 'Check out the 40-stock swing trading portfolio model on MarketBeacon Pro - NO STOP LOSS, ABCD averaging, laddered exits.',
+        url: window.location.href,
+      });
+    } else {
+      navigator.clipboard.writeText(window.location.href);
+      toast('Link copied to clipboard!');
+    }
+  };
+
+  const handleDownloadCSV = () => {
+    if (!data) return;
+    const headers = ['Symbol', 'Company', 'Sector', 'Basket', 'Qty', 'Avg Price', 'Current Price', 'Invested', 'Current Value', 'P&L (₹)', 'P&L (%)', 'Status', 'Entry A', 'Entry B', 'Entry C', 'Entry D', 'Target A', 'Target Atilda'];
+    const rows = data.positions.map(p => [
+      p.symbol, p.company, p.sector, p.basket, p.qty.toString(),
+      (p.invested / p.qty).toFixed(2), p.currentPrice.toFixed(2),
+      p.invested.toFixed(2), p.currentValue.toFixed(2),
+      p.pnl.toFixed(2), p.pnlPct.toFixed(2), p.status,
+      p.entryA.toFixed(2), p.entryB.toFixed(2), p.entryC.toFixed(2), p.entryD.toFixed(2),
+      p.targetA.toFixed(2), p.targetAtilda.toFixed(2)
+    ]);
+    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `marketbeacon-portfolio-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loading) return (
+    <div className="min-h-screen bg-white flex flex-col items-center justify-center space-y-6">
+      <div className="w-14 h-14 border-4 border-slate-100 border-t-[#00d09c] rounded-full animate-spin" />
+      <p className="text-xs font-bold text-[#00d09c] uppercase tracking-[0.4em]">Loading Portfolio Model</p>
+    </div>
+  );
+
+  if (!data) return (
+    <div className="min-h-screen bg-white flex items-center justify-center p-6 text-center">
+      <div className="space-y-6">
+        <h1 className="text-4xl font-black text-slate-900 italic tracking-tighter">PORTFOLIO NOT FOUND</h1>
+        <p className="text-slate-400 text-sm">Unable to load the portfolio model data.</p>
+        <Link to="/" className="inline-block px-10 py-4 bg-[#00d09c] text-white rounded-2xl font-bold uppercase text-xs hover:bg-[#00bda0] transition-colors">
+          Return Home
+        </Link>
+      </div>
+    </div>
+  );
+
+  const { positions, summary, sectors, methodology, lastUpdated } = data;
+
+  const filteredPositions = selectedSector === 'ALL'
+    ? positions
+    : positions.filter(p => p.sector === selectedSector);
+
+  const sortedPositions = [...filteredPositions].sort((a, b) => {
+    let av: number | string, bv: number | string;
+    switch (sortBy) {
+      case 'pnlPct': av = a.pnlPct; bv = b.pnlPct; break;
+      case 'currentValue': av = a.currentValue; bv = b.currentValue; break;
+      case 'status': av = a.status; bv = b.status; break;
+      default: av = a.symbol; bv = b.symbol;
+    }
+    if (av < bv) return sortDir === 'asc' ? -1 : 1;
+    if (av > bv) return sortDir === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  const desc = `MarketBeacon Pro 40-stock swing trading portfolio model - Hemant's ABCD methodology with NO STOP LOSS. ${summary.totalReturnPct > 0 ? '+' : ''}${summary.totalReturnPct.toFixed(2)}% return, ${summary.openPositions} open positions, ${summary.cashBalance.toLocaleString('en-IN')} cash reserve.`;
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'TARGET_HIT': return <span className="px-3 py-1 bg-emerald-100 text-emerald-700 text-[9px] font-bold rounded-full">TARGET HIT {String.fromCharCode(10003)}</span>;
+      case 'AVERAGING': return <span className="px-3 py-1 bg-blue-100 text-blue-700 text-[9px] font-bold rounded-full">AVERAGING</span>;
+      case 'RECOVERED': return <span className="px-3 py-1 bg-purple-100 text-purple-700 text-[9px] font-bold rounded-full">RECOVERED</span>;
+      default: return <span className="px-3 py-1 bg-slate-100 text-slate-700 text-[9px] font-bold rounded-full">OPEN</span>;
+    }
+  };
+
+  const getBasketColor = (basket: string) => {
+    switch (basket) {
+      case 'Quality': return 'bg-emerald-100 text-emerald-700 border-emerald-200';
+      case 'Mid-Vol': return 'bg-blue-100 text-blue-700 border-blue-200';
+      case 'Small-Cap': return 'bg-purple-100 text-purple-700 border-purple-200';
+      default: return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-white text-slate-800 font-sans flex flex-col overflow-y-auto">
+      <SEO title="Hemant Swing Portfolio Model - 40 Stocks, ABCD Method, No Stop Loss" description={desc} url="/portfolio-model" image="https://marketbeaconpro.com/api/og/portfolio-model" />
+      <Helmet>
+        <script type="application/ld+json">{JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'InvestmentPortfolio',
+          name: 'MarketBeacon Pro: Hemant Swing Trading Portfolio Model',
+          description: '40-stock swing trading portfolio using Hemant\'s ABCD averaging methodology with NO stop loss. Laddered exits, cash reserve, universe quality filters.',
+          provider: { '@type': 'Organization', name: 'MarketBeacon Pro' },
+          aggregateRating: { '@type': 'AggregateRating', ratingValue: summary.totalReturnPct > 0 ? 90 : 70, bestRating: '100', worstRating: '0', ratingCount: 1 },
+          mainEntityOfPage: { '@type': 'WebPage', '@id': 'https://marketbeaconpro.com/portfolio-model' },
+        })}</script>
+      </Helmet>
+      <OrganizationSchema />
+      <BreadcrumbSchema items={[
+        { label: 'Home', href: '/' },
+        { label: 'Portfolio Model', href: '/portfolio-model' }
+      ]} />
+
+      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+        <div className="absolute top-[-5%] right-[-5%] w-[40%] h-[40%] bg-[#00d09c]/5 blur-[120px] rounded-full" />
+        <div className="absolute bottom-[-10%] left-[-10%] w-[50%] h-[50%] bg-emerald-50/60 blur-[150px] rounded-full" />
+      </div>
+
+      <main className="relative z-10 max-w-[1440px] w-full mx-auto px-6 py-6 flex flex-col flex-1">
+
+        <div className="mb-4 shrink-0">
+          <Breadcrumbs items={[
+            { label: 'Home', href: '/' },
+            { label: 'Portfolio Model' }
+          ]} />
+        </div>
+
+        <div className="space-y-6 mb-8">
+          <div className="flex items-center justify-between flex-wrap gap-4">
+            <div className="flex items-center space-x-2">
+              <div className="inline-flex items-center space-x-2 px-3 py-1 bg-[#00d09c]/10 rounded-full border border-[#00d09c]/20">
+                <span className="w-1.5 h-1.5 bg-[#00d09c] rounded-full animate-pulse" />
+                <span className="text-[10px] font-bold text-[#00d09c] uppercase tracking-wider">LIVE PORTFOLIO MODEL</span>
+              </div>
+              <div className="inline-flex items-center space-x-2 px-3 py-1 bg-purple-100 rounded-full border border-purple-200">
+                <Shield className="w-3 h-3 text-purple-600" />
+                <span className="text-[10px] font-bold text-purple-700 uppercase tracking-wider">NO STOP LOSS</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleDownloadCSV}
+                className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-all flex items-center gap-1.5"
+                title="Download CSV"
+              >
+                <Download className="h-3 w-3" /> Export CSV
+              </button>
+              <button
+                onClick={handleShare}
+                className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-400 hover:text-[#00d09c] hover:border-[#00d09c]/30 transition-all flex items-center justify-center"
+                title="Share portfolio"
+              >
+                <Share2 className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-baseline gap-4 flex-wrap">
+            <h1 className="text-5xl lg:text-6xl font-black text-slate-900 italic tracking-tighter leading-none">Hemant Swing Portfolio</h1>
+            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest italic">40 Stocks · ABCD Averaging · Laddered Exits · Cash Reserve</p>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="p-5 bg-slate-50 border border-slate-100 rounded-2xl">
+              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Total Return</span>
+              <div className={`text-3xl font-black italic tracking-tighter mt-1 ${summary.totalReturnPct >= 0 ? 'text-[#00d09c]' : 'text-rose-500'}`}>
+                {summary.totalReturnPct >= 0 ? '+' : ''}{summary.totalReturnPct.toFixed(2)}%
+              </div>
+              <p className="text-[10px] text-slate-400 mt-1">₹{summary.totalReturn.toLocaleString('en-IN')} absolute</p>
+            </div>
+
+            <div className="p-5 bg-emerald-50 border border-emerald-100 rounded-2xl">
+              <span className="text-[9px] font-bold text-emerald-600 uppercase tracking-wider">Portfolio Value</span>
+              <div className="text-3xl font-black text-emerald-700 italic tracking-tighter mt-1">₹{summary.currentValue.toLocaleString('en-IN')}</div>
+              <p className="text-[10px] text-emerald-500 mt-1">Invested: ₹{summary.totalInvested.toLocaleString('en-IN')}</p>
+            </div>
+
+            <div className="p-5 bg-blue-50 border border-blue-100 rounded-2xl">
+              <span className="text-[9px] font-bold text-blue-600 uppercase tracking-wider">Cash Reserve</span>
+              <div className="text-3xl font-black text-blue-700 italic tracking-tighter mt-1">₹{summary.cashBalance.toLocaleString('en-IN')}</div>
+              <p className="text-[10px] text-blue-500 mt-1">{(summary.cashBalance / summary.startingCapital * 100).toFixed(1)}% of capital</p>
+            </div>
+
+            <div className="p-5 bg-purple-50 border border-purple-100 rounded-2xl">
+              <span className="text-[9px] font-bold text-purple-600 uppercase tracking-wider">Win Rate</span>
+              <div className="text-3xl font-black text-purple-700 italic tracking-tighter mt-1">{summary.winRate.toFixed(1)}%</div>
+              <p className="text-[10px] text-purple-500 mt-1">{summary.wins} wins · {summary.losses} losses</p>
+            </div>
+
+            <div className="p-5 bg-[#00d09c]/5 border border-[#00d09c]/20 rounded-2xl">
+              <span className="text-[9px] font-bold text-[#00d09c] uppercase tracking-wider">Open Positions</span>
+              <div className="text-3xl font-black text-[#00d09c] italic tracking-tighter mt-1">{summary.openPositions}</div>
+              <p className="text-[10px] text-[#00d09c]/70 mt-1">out of {positions.length} stocks</p>
+            </div>
+          </div>
+
+          <DataFreshnessBadge lastUpdated={lastUpdated} size="sm" className="mt-1" />
+        </div>
+
+        <div className="mb-8">
+          <h3 className="text-lg font-black text-slate-900 italic tracking-tighter mb-4">Sector Allocation (Max 20% per sector)</h3>
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            {sectors.map((s) => (
+              <button
+                key={s.sector}
+                onClick={() => setSelectedSector(selectedSector === s.sector ? 'ALL' : s.sector)}
+                className={`p-4 rounded-2xl text-left transition-all ${selectedSector === s.sector ? 'ring-2 ring-[#00d09c] bg-white shadow-md' : 'bg-slate-50 border border-slate-100 hover:border-[#00d09c]/30'}`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{s.sector}</span>
+                  <span className="text-[9px] font-bold text-slate-500">{s.stocks} stocks</span>
+                </div>
+                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#00d09c] to-emerald-500 transition-all duration-500"
+                    style={{ width: `${Math.min(s.allocationPct, 20)}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between mt-1.5">
+                  <span className="text-sm font-black text-slate-800">₹{s.value.toLocaleString('en-IN')}</span>
+                  <span className="text-[9px] font-bold text-slate-400">{s.allocationPct.toFixed(1)}%</span>
+                </div>
+              </button>
+            ))}
+            <button
+              onClick={() => setSelectedSector('ALL')}
+              className={`p-4 rounded-2xl text-center transition-all ${selectedSector === 'ALL' ? 'ring-2 ring-[#00d09c] bg-white shadow-md' : 'bg-slate-50 border border-slate-100 hover:border-[#00d09c]/30'}`}
+            >
+              <Layers className="w-5 h-5 mx-auto text-slate-400 mb-2" />
+              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">ALL SECTORS</span>
+              <span className="text-sm font-black text-slate-800 mt-1">{positions.length} stocks</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="mb-8 p-6 bg-gradient-to-br from-[#00d09c]/5 via-emerald-50/30 to-purple-50/30 border border-[#00d09c]/20 rounded-2xl">
+          <div className="flex items-start gap-4">
+            <div className="w-10 h-10 bg-[#00d09c]/10 rounded-xl flex items-center justify-center text-[#00d09c] flex-shrink-0 mt-0.5">
+              <Zap className="w-5 h-5" />
+            </div>
+            <div className="flex-1">
+              <h3 className="text-lg font-black text-slate-900 italic tracking-tighter mb-2">Hemant's Swing Trading Methodology - NO STOP LOSS</h3>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+                <div className="space-y-1">
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Universe Quality</p>
+                  <p className="text-slate-600 leading-relaxed">D/E < 0.2 · Profit > ₹200Cr · 15+ yrs · PE < 70 · Pref < 200 DMA</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Entry Zones</p>
+                  <p className="text-slate-600 leading-relaxed">Envelope Lower · 52W Low · SMA Stack (P<20<50<200) · S/R Support</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">ABCD Averaging</p>
+                  <p className="text-slate-600 leading-relaxed">A->B->C->D ladder · 10% large · 15% mid · 15-20% small cap spacing</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Laddered Exits</p>
+                  <p className="text-slate-600 leading-relaxed">D->sell@C · C->sell@B · B->sell@A · A->sell@A-tilde (≥30%) · Cash Reserve</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className={`relative bg-slate-50 border border-slate-100 rounded-[2.5rem] flex flex-col ${!isProOrAbove ? 'filter blur-[8px] pointer-events-none select-none opacity-40' : ''}`}>
+          <div className={`p-8 space-y-8 ${!isProOrAbove ? '' : ''}`}>
+            <div className="flex items-center justify-between flex-wrap gap-4">
+              <h2 className="text-2xl font-black text-slate-900 italic tracking-tighter">Portfolio <span className="text-[#00d09c]">Positions.</span></h2>
+              <div className="flex items-center gap-2">
+                {lastUpdated && (
+                  <span className="text-[8px] text-slate-400 font-medium tracking-wider">
+                    Updated: {new Date(lastUpdated).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </span>
+                )}
+                <div className="flex items-center gap-1">
+                  <span className="text-[10px] text-slate-400 uppercase tracking-wider">Sort:</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => handleSort(e.target.value as any)}
+                    className="px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-[10px] font-medium outline-none focus:border-[#00d09c]"
+                  >
+                    <option value="symbol">Symbol</option>
+                    <option value="pnlPct">P&L %</option>
+                    <option value="currentValue">Value</option>
+                    <option value="status">Status</option>
+                  </select>
+                  <button onClick={() => setSortDir(sortDir === 'asc' ? 'desc' : 'asc')} className="p-1.5 bg-white border border-slate-200 rounded-xl hover:border-[#00d09c] transition-colors" title="Toggle sort direction">
+                    {sortDir === 'asc' ? <TrendingUp className="w-4 h-4" /> : <TrendingUp className="w-4 h-4 rotate-180" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200">
+                    <th className="px-4 py-3 text-left text-[9px] font-bold text-slate-400 uppercase tracking-wider">Symbol</th>
+                    <th className="px-4 py-3 text-left text-[9px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell">Company</th>
+                    <th className="px-4 py-3 text-left text-[9px] font-bold text-slate-400 uppercase tracking-wider hidden lg:table-cell">Sector</th>
+                    <th className="px-4 py-3 text-center text-[9px] font-bold text-slate-400 uppercase tracking-wider">Basket</th>
+                    <th className="px-4 py-3 text-right text-[9px] font-bold text-slate-400 uppercase tracking-wider">Qty</th>
+                    <th className="px-4 py-3 text-right text-[9px] font-bold text-slate-400 uppercase tracking-wider">Avg Price</th>
+                    <th className="px-4 py-3 text-right text-[9px] font-bold text-slate-400 uppercase tracking-wider">Current</th>
+                    <th className="px-4 py-3 text-right text-[9px] font-bold text-slate-400 uppercase tracking-wider">Invested</th>
+                    <th className="px-4 py-3 text-right text-[9px] font-bold text-slate-400 uppercase tracking-wider">Value</th>
+                    <th className="px-4 py-3 text-right text-[9px] font-bold text-slate-400 uppercase tracking-wider">P&L ₹</th>
+                    <th className="px-4 py-3 text-right text-[9px] font-bold text-slate-400 uppercase tracking-wider">P&L %</th>
+                    <th className="px-4 py-3 text-center text-[9px] font-bold text-slate-400 uppercase tracking-wider">Status</th>
+                    <th className="px-4 py-3 text-right text-[9px] font-bold text-slate-400 uppercase tracking-wider hidden xl:table-cell">Entry A</th>
+                    <th className="px-4 py-3 text-right text-[9px] font-bold text-slate-400 uppercase tracking-wider hidden xl:table-cell">Entry D</th>
+                    <th className="px-4 py-3 text-right text-[9px] font-bold text-slate-400 uppercase tracking-wider hidden xl:table-cell">Target A-tilde</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedPositions.map((p, _i) => (
+                    <tr key={p.symbol} className={`border-b border-slate-100/50 hover:bg-white/50 transition-colors ${p.status === 'TARGET_HIT' ? 'bg-emerald-50/30' : ''}`}>
+                      <td className="px-4 py-3">
+                        <Link to={`/analysis/${p.symbol}`} className="font-black text-slate-800 italic tracking-tighter hover:text-[#00d09c] transition-colors">{p.symbol}</Link>
+                      </td>
+                      <td className="px-4 py-3 text-slate-500 hidden md:table-cell max-w-[120px] truncate">{p.company}</td>
+                      <td className="px-4 py-3 text-slate-500 hidden lg:table-cell">{p.sector}</td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`px-2 py-0.5 rounded-full text-[8px] font-bold ${getBasketColor(p.basket)}`}>{p.basket}</span>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-slate-600">{p.qty}</td>
+                      <td className="px-4 py-3 text-right font-mono text-slate-600">₹{(p.invested / p.qty).toFixed(2)}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-800">₹{p.currentPrice.toFixed(2)}</td>
+                      <td className="px-4 py-3 text-right font-mono text-slate-500">₹{p.invested.toLocaleString('en-IN')}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-800">₹{p.currentValue.toLocaleString('en-IN')}</td>
+                      <td className={`px-4 py-3 text-right font-mono font-bold ${p.pnl >= 0 ? 'text-[#00d09c]' : 'text-rose-500'}`}>
+                        {p.pnl >= 0 ? '+' : ''}₹{p.pnl.toLocaleString('en-IN')}
+                      </td>
+                      <td className={`px-4 py-3 text-right font-mono font-bold ${p.pnlPct >= 0 ? 'text-[#00d09c]' : 'text-rose-500'}`}>
+                        {p.pnlPct >= 0 ? '+' : ''}{p.pnlPct.toFixed(2)}%
+                      </td>
+                      <td className="px-4 py-3 text-center">{getStatusBadge(p.status)}</td>
+                      <td className="px-4 py-3 text-right font-mono text-slate-500 hidden xl:table-cell">₹{p.entryA.toFixed(2)}</td>
+                      <td className="px-4 py-3 text-right font-mono text-emerald-600 hidden xl:table-cell font-bold">₹{p.entryD.toFixed(2)}</td>
+                      <td className="px-4 py-3 text-right font-mono text-blue-600 hidden xl:table-cell font-bold">₹{p.targetAtilda.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <footer className="pt-6 border-t border-slate-100 text-center">
+              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider leading-relaxed max-w-3xl mx-auto italic">
+                MarketBeacon Pro is a quantitative research tool for educational purposes only.
+                We are NOT a SEBI-registered Investment Adviser.
+                Investments in securities market are subject to market risks.
+                This model portfolio simulates Hemant's swing trading methodology - NO stop losses used.
+              </p>
+            </footer>
+          </div>
+
+          {!isProOrAbove && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 backdrop-blur-[6px] p-6">
+              <div className="bg-white text-slate-800 rounded-[2rem] p-6 max-w-sm w-full shadow-2xl border border-slate-100 text-center space-y-5 animate-in fade-in zoom-in-95 duration-200">
+                <div className="mx-auto w-12 h-12 bg-[#00d09c]/10 border border-[#00d09c]/20 rounded-full flex items-center justify-center text-[#00d09c]">
+                  <Lock className="w-5 h-5" />
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="text-lg font-bold uppercase tracking-tight text-slate-900 italic">PRO PORTFOLIO LOCKED</h3>
+                  <p className="text-[10px] text-slate-500 leading-relaxed">
+                    Full portfolio details - ABCD tranche prices, laddered exit levels, sector analytics,
+                    daily snapshots & CSV export - are locked for Pro users.
+                  </p>
+                </div>
+
+                <div className="space-y-3 pt-1">
+                  {user ? (
+                    <button
+                      onClick={() => setShowUpgrade(true)}
+                      className="w-full py-3.5 bg-[#00d09c] hover:bg-[#00bda0] text-white rounded-xl font-bold uppercase tracking-wider text-[10px] hover:scale-[1.02] active:scale-95 transition-all shadow-md shadow-[#00d09c]/20 flex items-center justify-center gap-2"
+                    >
+                      <Sparkles className="w-4 h-4" /> Upgrade to Pro Execution
+                    </button>
+                  ) : (
+                    <Link
+                      to="/login"
+                      className="w-full py-3.5 bg-[#00d09c] hover:bg-[#00bda0] text-white rounded-xl font-bold uppercase tracking-wider text-[10px] hover:scale-[1.02] active:scale-95 transition-all text-center block shadow-md shadow-[#00d09c]/20"
+                    >
+                      Sign In to Unlock
+                    </Link>
+                  )}
+
+                  <Link
+                    to="/license-desk"
+                    className="block text-[10px] font-bold text-slate-400 hover:text-[#00d09c] transition-colors uppercase tracking-wider"
+                  >
+                    Compare Plans & Pricing
+                  </Link>
+                </div>
+
+                <div className="border-t border-slate-100 pt-4 space-y-3">
+                  <div className="bg-[#00d09c]/5 border border-[#00d09c]/20 rounded-xl p-3 text-center space-y-1">
+                    <span className="text-[10px] font-black text-[#00d09c] uppercase tracking-wider block">🎁 Active Promotion Alert</span>
+                    <p className="text-[9.5px] text-slate-500 leading-relaxed">
+                      Redeem code <span className="text-slate-800 font-black">ALPHA7</span> to unlock 7-Day FREE Pro Access instantly.
+                    </p>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Enter voucher (e.g. ALPHA7)..."
+                      value={voucherCode}
+                      onChange={(e) => setVoucherCode(e.target.value)}
+                      className="flex-1 bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl text-[10px] text-slate-800 outline-none focus:border-[#00d09c] transition-colors"
+                    />
+                    <button
+                      onClick={handleRedeemVoucher}
+                      disabled={redeeming}
+                      className="px-4 py-2.5 bg-[#00d09c] hover:bg-[#00bda0] disabled:bg-slate-100 disabled:text-slate-400 text-white rounded-xl text-[10px] font-bold transition-all"
+                    >
+                      {redeeming ? 'Apply...' : 'Apply'}
+                    </button>
+                  </div>
+
+                  {voucherError && (
+                    <p className="text-[10px] font-bold text-rose-500 uppercase tracking-wider">{voucherError}</p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => { setVoucherCode('ALPHA7'); setVoucherError(null); }}
+                    className="text-[9px] text-[#00d09c] hover:text-[#00bda0] uppercase tracking-wider block mx-auto underline transition-colors"
+                  >
+                    Quick Apply: ALPHA7 (7-Day Trial)
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+
+      <UpgradeModal
+        isOpen={showUpgrade}
+        onClose={() => setShowUpgrade(false)}
+        requiredTier="pro"
+        userEmail={user?.email}
+      />
+      {showConfetti && <Confetti />}
+    </div>
+  );
+};
+
+export default PublicPortfolioModelPage;

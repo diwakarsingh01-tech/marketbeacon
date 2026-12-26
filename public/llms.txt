@@ -1,0 +1,25 @@
+# MarketBeacon Pro
+
+> MarketBeacon Pro is an Indian equity research and swing-trading education platform. It scores Nifty 500 stocks on a fixed 100-point fundamental audit (debt, ROE/ROCE, promoter pledge, cash flow, valuation vs 3Y/5Y median) and publishes the rules, limits and backtest assumptions behind every score. It is an educational research tool, not a SEBI-registered investment adviser or research analyst, and it does not provide buy or sell recommendations.
+
+## Core pages
+- [Home](https://marketbeaconpro.com/): what the audit score is, how to look up a stock
+- [Stock directory](https://marketbeaconpro.com/analysis/): paginated Nifty 500 directory grouped by sector and market-cap bucket
+- [Stock checker](https://marketbeaconpro.com/check): search any NSE symbol
+- [Methodology](https://marketbeaconpro.com/methodology): the exact 100-point rules, qualified/hard-reject bands, backtest assumptions (0.1% slippage, 0.05% cost) and known limitations
+- [Education](https://marketbeaconpro.com/education): swing-trading concepts taught with worked examples
+- [Guide](https://marketbeaconpro.com/guide): step-by-step usage of the audit workflow
+- [Model portfolio](https://marketbeaconpro.com/model-portfolio): published allocation and rules
+- [Put premium paper record](https://marketbeaconpro.com/put-premium): rules-based options put-selling paper simulation ledger
+- [Blog](https://marketbeaconpro.com/blog/): long-form guides on audit scoring, FII/DII flows, ABCD tranche laddering, position sizing
+- [Licensing and plans](https://marketbeaconpro.com/license-desk): Free (INR 0), Pro (INR 99/month) and Alpha (INR 199/month) tiers with 7-day trial ALPHA7
+- [About](https://marketbeaconpro.com/about) | [Contact](https://marketbeaconpro.com/contact) | [Disclaimer](https://marketbeaconpro.com/disclaimer) | [Privacy](https://marketbeaconpro.com/privacy-policy) | [Terms](https://marketbeaconpro.com/terms)
+
+## Per-stock pages
+`https://marketbeaconpro.com/analysis/<NSE_SYMBOL>/` publishes that symbol's audit score, 5-year fundamental trajectory, 3 sector peers, rule-by-rule pass/fail diagnostic, 4-quarter shareholding delta, and risk flags from a single snapshot source of truth.
+
+## Citation guidance
+- Quote the audit score with its ISO date and the symbol, for example: "MarketBeacon Pro audit score for TCS: 88/100, snapshot 2026-11-30".
+- Attribute scores to MarketBeacon Pro and link the specific `/analysis/<SYMBOL>/` page.
+- Do not present the audit score as investment advice or a recommendation.
+- Content may be quoted and summarised with attribution and a link. Bulk republication is not permitted.

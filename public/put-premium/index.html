@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model 02 · Put Premium — Paper record | MarketBeacon Pro</title>
+<meta name="description" content="Options put-selling paper model on a Rs 25 lakh notional book. Every entry, exit, rollover and the go-live gate published as calculated — not as remembered.">
+<link rel="canonical" href="https://marketbeaconpro.com/put-premium" />
+<meta name="robots" content="index, follow" />
+<style>
+@font-face{font-family:'Outfit';src:url('/fonts/outfit-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Outfit';src:url('/fonts/outfit-600.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:'Outfit';src:url('/fonts/outfit-700.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Outfit';src:url('/fonts/outfit-800.woff2') format('woff2');font-weight:800;font-style:normal;font-display:swap}
+:root{
+  --page:#ffffff; --band:#f8fafc; --ink:#0f172a; --muted:#475569; --line:#e2e8f0;
+  --card-r:24px; --btn-r:12px; --max:1180px;
+  --primary:#047857; --primary-soft:#d1fae5; --primary-ink:#065f46;
+  --up:#047857; --down:#b91c1c;
+  --dark:#0b1120; --tile:#1e293b; --dark-muted:#cbd5e1;
+  --amber-bg:#fef3c7; --amber-ink:#92400e;
+  --shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.06);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font-family:Outfit,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.skip{position:absolute;left:-9999px;top:0;background:var(--ink);color:#fff;padding:10px 14px;border-radius:8px;z-index:99}
+.skip:focus{left:12px;top:12px}
+:focus-visible{outline:3px solid var(--primary);outline-offset:3px;border-radius:6px}
+img,svg{max-width:100%}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 18px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* header */
+.hdr{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid #f0f3f6}
+.hdr-in{max-width:var(--max);margin:0 auto;padding:0 18px;height:65px;display:flex;align-items:center;gap:14px}
+.brand{display:inline-flex;align-items:center;gap:8px;font-weight:900;letter-spacing:-.3px;font-size:17px;text-decoration:none;white-space:nowrap;min-height:44px}
+.brand b{color:var(--primary);font-weight:900}
+.hdr nav{margin-left:auto;display:flex;gap:6px;align-items:center}
+.hdr nav a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none;padding:9px 11px;border-radius:10px;white-space:nowrap}
+.hdr nav a:hover{background:var(--band);color:var(--ink)}
+.hdr nav a.on{color:var(--primary-ink);background:var(--primary-soft)}
+@media(max-width:430px){.hdr nav a.hide-sm{display:none}.hdr nav a{font-size:13px;padding:8px 9px}}
+
+/* banner */
+.banner{background:var(--amber-bg);color:var(--amber-ink);font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:center;padding:9px 14px}
+
+/* headline block */
+.head{padding:26px 0 6px}
+.chip{display:inline-flex;align-items:center;gap:7px;background:var(--amber-bg);color:var(--amber-ink);font-size:12px;font-weight:800;letter-spacing:.08em;padding:6px 11px;border-radius:999px}
+h1{font-size:34px;line-height:1.06;font-weight:900;letter-spacing:-1.1px;margin:14px 0 10px;color:var(--ink)}
+h1 span{color:var(--primary-ink)}
+.lead{color:var(--muted);font-size:16.5px;max-width:62ch;margin:0}
+h2{font-size:23px;line-height:1.15;font-weight:900;letter-spacing:-.5px;margin:0 0 6px}
+h3{font-size:16px;font-weight:800;margin:0 0 4px;letter-spacing:-.2px}
+.sub{color:var(--muted);font-size:14.5px;margin:0 0 16px}
+section{padding:26px 0}
+
+/* dark hero */
+.hero{background:var(--dark);border-radius:var(--card-r);padding:22px 20px;color:#fff;box-shadow:var(--shadow)}
+.hero .eyebrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.hero .eyebrow .t{font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--dark-muted);text-transform:uppercase}
+.pill{background:var(--tile);color:#e2e8f0;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--tile);border-radius:16px;padding:14px;min-width:0}
+.stat .k{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dark-muted);margin-bottom:6px}
+.stat .v{font-size:clamp(17px,5.4vw,22px);font-weight:900;letter-spacing:-.6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.stat .s{font-size:12.5px;color:var(--dark-muted);margin-top:3px}
+.pos{color:#6ee7b7}
+.neg{color:#fca5a5}
+.hero .foot{margin-top:14px;padding-top:13px;border-top:1px solid #334155;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--dark-muted)}
+.hero .foot b{color:#e2e8f0;font-weight:700}
+
+/* cards */
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--card-r);padding:18px 16px;box-shadow:var(--shadow)}
+.card+.card{margin-top:14px}
+.grid2{display:grid;gap:14px}
+.never{border-color:#fecaca;background:#fff5f5}
+.never h3{color:#991b1b}
+ul.clean{list-style:none;margin:0;padding:0}
+ul.clean li{position:relative;padding-left:22px;margin:9px 0;font-size:14.5px;color:#334155}
+ul.clean li:before{content:"";position:absolute;left:0;top:8px;width:9px;height:9px;border-radius:3px;background:var(--primary)}
+.never ul.clean li:before{background:#dc2626}
+
+/* gate */
+.gate .row{margin-bottom:16px}
+.gate .lab{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:700;margin-bottom:7px}
+.gate .lab span:last-child{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:700}
+.track{height:10px;background:var(--line);border-radius:999px;overflow:hidden}
+.fill{height:100%;background:var(--primary);border-radius:999px}
+.gate .checks{display:grid;gap:8px;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)}
+.chk{display:flex;gap:9px;align-items:flex-start;font-size:14px}
+.chk i{font-style:normal;font-weight:900;line-height:1.35}
+.ok-i{color:var(--up)} .no-i{color:var(--down)}
+.gate-note{margin-top:14px;background:var(--band);border:1px solid var(--line);border-radius:14px;padding:12px 13px;font-size:13.5px;color:#334155}
+.badge{display:inline-block;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;font-size:12px;font-weight:800;letter-spacing:.07em;padding:4px 9px;border-radius:999px;text-transform:uppercase}
+
+/* rules */
+.buckets{display:grid;gap:12px}
+.bucket{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px}
+.bucket .bh{font-size:12px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--primary-ink);margin-bottom:10px}
+.rule{display:grid;grid-template-columns:44px 1fr;gap:10px;padding:9px 0;border-top:1px solid #f1f5f9}
+.rule:first-of-type{border-top:0}
+.rule .rid{font-size:12px;font-weight:900;color:var(--primary);background:var(--primary-soft);border-radius:8px;height:22px;display:flex;align-items:center;justify-content:center}
+.rule .rn{font-size:13.5px;font-weight:800;margin-bottom:1px}
+.rule .rt{font-size:13px;color:var(--muted);line-height:1.4}
+
+/* table */
+.tblwrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:10px 8px;text-align:left;border-bottom:1px solid #f1f5f9}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:800}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:last-child td{border-bottom:0}
+.sym{font-weight:800}
+.tag{font-size:12px;font-weight:700;color:var(--muted);background:var(--band);border:1px solid var(--line);padding:2px 7px;border-radius:999px;white-space:nowrap}
+.mob-cards{display:block}
+@media(min-width:960px){
+  .mob-cards{display:none}
+  table{display:table}
+}
+@media(max-width:959px){
+  table{display:none}
+  .tcard{border:1px solid var(--line);border-radius:16px;padding:12px 13px;margin-bottom:10px;background:#fff}
+  .tcard .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+  .tcard .dt{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:12.5px;color:var(--muted)}
+  .tcard .dt b{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+  .tcard .why{margin-top:8px;font-size:12px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px}
+}
+
+/* curve */
+.curve{background:#fff;border:1px solid var(--line);border-radius:var(--card-r);padding:14px 12px 8px}
+.curve .lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);padding:0 4px 8px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:middle}
+
+/* stepper */
+.stepper{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
+.stepper button{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:0 14px;min-height:44px;font:inherit;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;white-space:nowrap}
+.stepper button[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:#fff;box-shadow:0 4px 14px rgba(15,23,42,.22)}
+.story{background:var(--band);border:1px solid var(--line);border-radius:16px;padding:14px}
+.story .st{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.story .sv{font-size:19px;font-weight:900;letter-spacing:-.4px;margin:5px 0 6px;font-variant-numeric:tabular-nums}
+.story p{margin:0;font-size:14px;color:#334155}
+.seg{display:flex;gap:6px;margin-bottom:14px}
+.seg button{flex:1;border:1px solid var(--line);background:#fff;border-radius:12px;padding:0 8px;min-height:44px;font:inherit;font-size:13.5px;font-weight:700;color:var(--muted);cursor:pointer}
+.seg button[aria-selected="true"]{background:var(--primary);border-color:var(--primary);color:#fff}
+
+/* disclosure */
+.disc{background:var(--band);border-top:1px solid var(--line);padding:22px 0 34px;font-size:12.5px;color:var(--muted)}
+.disc strong{color:var(--ink)}
+.disc p{margin:0 0 8px}
+.ftr{border-top:1px solid var(--line);padding:16px 0 30px;font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 14px}
+.ftr a{text-decoration:none;font-weight:600;color:var(--muted);display:inline-flex;align-items:center;min-height:44px}
+
+@media(min-width:960px){
+  .head{padding:40px 0 10px}
+  h1{font-size:56px;letter-spacing:-2px;max-width:18ch}
+  .lead{font-size:18px}
+  h2{font-size:30px;letter-spacing:-.8px}
+  .hero{padding:28px 30px}
+  .stats{grid-template-columns:repeat(4,1fr);gap:14px}
+  .stat{padding:16px}
+  .stat .v{font-size:26px}
+  .grid2{grid-template-columns:1fr 1fr;gap:18px}
+  .buckets{grid-template-columns:1fr 1fr;gap:16px}
+  .card{padding:22px 24px}
+  section{padding:34px 0}
+  .wrap{padding:0 24px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://marketbeaconpro.com/put-premium#webpage","name":"Model 02 · Put Premium — Paper record | MarketBeacon Pro","url":"https://marketbeaconpro.com/put-premium","isPartOf":{"@type":"WebSite","name":"MarketBeacon Pro","url":"https://marketbeaconpro.com"},"about":{"@type":"Thing","name":"cash-secured put selling on NSE options"},"publisher":{"@type":"Organization","name":"MarketBeacon Pro","url":"https://marketbeaconpro.com"}},{"@type":"Dataset","@id":"https://marketbeaconpro.com/put-premium#dataset","name":"MarketBeacon Pro Put Premium Paper Trading Ledger","description":"Options put-selling paper model on a Rs 25 lakh notional book with entry, exit, rollover, and go-live gate rules R1-R14.","url":"https://marketbeaconpro.com/put-premium","isAccessibleForFree":true,"dateModified":"2026-11-28","creator":{"@type":"Organization","name":"MarketBeacon Pro","url":"https://marketbeaconpro.com"},"variableMeasured":["Notional Capital","Realised PnL","Peak-to-date Drawdown","Closed Trades","Win Rate"]}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <a class="brand" href="/">MarketBeacon<b>Pro</b></a>
+    <nav aria-label="Main">
+      <a href="/">Home</a>
+      <a href="/analysis/" class="hide-sm">Directory</a>
+      <a href="/model-portfolio" class="hide-sm">Model 01</a>
+      <a href="/methodology" class="hide-sm">Learn</a>
+      <a href="/blog/" class="hide-sm">Blog</a>
+      <a href="/license-desk" class="hide-sm">Plans</a>
+      <a href="#gate">Gate</a>
+    </nav>
+  </div>
+</header>
+
+<div class="banner" role="note">Paper model &middot; simulation only &middot; not investment advice</div>
+
+<main id="main">
+  <div class="wrap">
+
+    <div class="head">
+      <span class="chip">MODEL 02 &middot; PREMIUM</span>
+      <h1>Put Premium: sell the downside, <span>publish the proof.</span></h1>
+      <p class="lead">Options put-selling on a ₹25,00,000 notional book. Every entry, exit and rollover is recorded the day it happens, and the page shows the gate that has to clear before this model ever touches real money.</p>
+    </div>
+
+    <section style="padding-top:18px">
+      <div class="hero">
+        <div class="eyebrow">
+          <span class="t">Record &middot; put premium</span>
+          <span class="pill">Last calculated 2026-11-28, 11:16 AM IST</span>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="k">Capital</div><div class="v">₹25,00,000</div><div class="s">notional, simulation</div></div>
+          <div class="stat"><div class="k">Value now</div><div class="v">₹25,74,085</div><div class="s">realised + open marks</div></div>
+          <div class="stat"><div class="k">Net return</div><div class="v pos">+2.96%</div><div class="s">gross of costs</div></div>
+          <div class="stat"><div class="k">Worst fall</div><div class="v">−1.56%</div><div class="s">₹40,119 &middot; peak to date</div></div>
+        </div>
+        <div class="foot">
+          <span><b>23</b> closed &middot; <b>1</b> open</span>
+          <span>Realised <b>₹72,262</b></span>
+          <span>Open marks <b>₹+1,823</b></span>
+          <span>Book started <b>2026-09-20</b></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="gate" style="padding-top:6px">
+      <h2>Go-live gate</h2>
+      <p class="sub">This model runs on paper until every line below is green. The gate is published because it is the only claim that cannot be back-fitted.</p>
+      <div class="card gate">
+        <div class="row">
+          <div class="lab"><span>Closed trades</span><span>23 / 30</span></div>
+          <div class="track"><div class="fill" style="width:76.7%"></div></div>
+        </div>
+        <div class="row">
+          <div class="lab"><span>Days in paper</span><span>69 / 90</span></div>
+          <div class="track"><div class="fill" style="width:76.7%"></div></div>
+        </div>
+        <div class="checks">
+          <div class="chk"><i class="no-i" aria-hidden="true">✗</i><div>23 of 30 closed trades</div></div><div class="chk"><i class="no-i" aria-hidden="true">✗</i><div>69 of 90 days in paper</div></div><div class="chk"><i class="ok-i" aria-hidden="true">✓</i><div>Realised result is positive</div></div><div class="chk"><i class="ok-i" aria-hidden="true">✓</i><div>Worst fall inside 15% (now 1.56%)</div></div>
+        </div>
+        <div class="gate-note">
+          <span class="badge">Not yet open</span>&nbsp; 7 more closed trades and 21 more days before this book can be called proven. Until then, nothing here is a track record of real money.
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>What it does &mdash; and what it never does</h2>
+      <p class="sub">A put seller is paid a premium for accepting downside. That is the whole business. Everything else is rule discipline.</p>
+      <div class="grid2">
+        <div class="card">
+          <h3>What it does</h3>
+          <ul class="clean">
+            <li>Scans 75 audited NSE F&amp;O names and sells puts only where the business still passes the audit.</li>
+            <li>Collects premium on names that have already corrected, inside the 200-EMA zone, on a falling day.</li>
+            <li>Books profit in a 30 / 40 / 50 percent decay ladder instead of waiting for expiry.</li>
+            <li>Rolls a losing leg to the next expiry on the same strike, then recovers with a measured target.</li>
+          </ul>
+        </div>
+        <div class="card never">
+          <h3>What it never does</h3>
+          <ul class="clean">
+            <li>No option buying, no intraday, no naked directional bets.</li>
+            <li>No averaging a losing position and no lowering the strike.</li>
+            <li>No market orders in stock options &mdash; every fill is a limit order.</li>
+            <li>No strike published while the position is still open.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>The rule set, R1 to R14</h2>
+      <p class="sub">Grouped the way it is actually applied: what it trades, how it enters, when it exits, and how much capital goes in.</p>
+      <div class="buckets">
+        <div class="bucket"><div class="bh">What it trades · R1–R2</div><div class="rule"><div class="rid">R1</div><div><div class="rn">Universe</div><div class="rt">Only audited NSE F&amp;O names from a fixed 75-symbol watchlist, plus NIFTY and BANKNIFTY for the index leg.</div></div></div><div class="rule"><div class="rid">R2</div><div><div class="rn">Fundamentals</div><div class="rt">The business must still pass the audit first: all-time-high net income, ROE and ROCE quality, controlled debt.</div></div></div></div><div class="bucket"><div class="bh">How it enters · R3–R8</div><div class="rule"><div class="rid">R3</div><div><div class="rn">Falling day</div><div class="rt">Entry only on a day the stock closes lower — a name that is falling, not a name that is running.</div></div></div><div class="rule"><div class="rid">R4</div><div><div class="rn">Below its high</div><div class="rt">Sell puts only where price has already corrected from the all-time high, not at the top of a move.</div></div></div><div class="rule"><div class="rid">R5</div><div><div class="rn">200-EMA zone</div><div class="rt">The entry zone sits 5 to 10 percent below the 200-EMA. Above it, the risk is not worth the premium.</div></div></div><div class="rule"><div class="rid">R6</div><div><div class="rn">Strike and PPM</div><div class="rt">Strike is chosen from premium per month, and any trade paying under 0.5 percent is skipped outright.</div></div></div><div class="rule"><div class="rid">R7</div><div><div class="rn">Liquidity</div><div class="rt">A bid-ask spread wider than 25 percent means the quote cannot be trusted, and the leg is marked at the ask.</div></div></div><div class="rule"><div class="rid">R8</div><div><div class="rn">Limit orders only</div><div class="rt">Every order is a limit order. Market orders are blocked in stock options to keep slippage out of the fill.</div></div></div></div><div class="bucket"><div class="bh">When it exits · R9–R11</div><div class="rule"><div class="rid">R9</div><div><div class="rn">Profit booking</div><div class="rt">A 30 / 40 / 50 percent decay ladder — take the profit at the first rung that fills, never wait for expiry.</div></div></div><div class="rule"><div class="rid">R10</div><div><div class="rn">Rollover</div><div class="rt">Two to three days before expiry, a losing leg is rolled to the next expiry on the same strike.</div></div></div><div class="rule"><div class="rid">R11</div><div><div class="rn">Future conversion</div><div class="rt">If the leg goes deep in the money it is converted into a future instead of waiting for assignment.</div></div></div></div><div class="bucket"><div class="bh">Capital, recovery and hedge · R12–R14</div><div class="rule"><div class="rid">R12</div><div><div class="rn">Capital tier</div><div class="rt">₹6.25 lakh of capital per position — four slots on a ₹25 lakh book: three stock legs and one index leg.</div></div></div><div class="rule"><div class="rid">R13</div><div><div class="rn">Recovery exit</div><div class="rt">A rolled or converted leg exits on a measured recovery target of SAR × 1.05, not on a fixed premium.</div></div></div><div class="rule"><div class="rid">R14</div><div><div class="rn">Hedge</div><div class="rt">A hedge is bought only at entry, never added later, ten percent below the sold strike to cut tail risk.</div></div></div></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Record summary</h2>
+      <p class="sub">Counted from the ledger, not from memory. Costs, brokerage and slippage are not deducted &mdash; live results will be lower.</p>
+      <div class="grid2">
+        <div class="card">
+          <div class="stats" style="grid-template-columns:1fr 1fr;gap:10px">
+            <div class="stat" style="background:var(--band)"><div class="k" style="color:var(--muted)">Closed trades</div><div class="v" style="color:var(--ink)">23</div><div class="s" style="color:var(--muted)">19 won &middot; 4 lost</div></div>
+            <div class="stat" style="background:var(--band)"><div class="k" style="color:var(--muted)">Win rate</div><div class="v" style="color:var(--ink)">83%</div><div class="s" style="color:var(--muted)">small wins count</div></div>
+            <div class="stat" style="background:var(--band)"><div class="k" style="color:var(--muted)">Best trade</div><div class="v" style="color:var(--up)">+₹37,890</div><div class="s" style="color:var(--muted)">TRENT</div></div>
+            <div class="stat" style="background:var(--band)"><div class="k" style="color:var(--muted)">Worst trade</div><div class="v" style="color:var(--down)">−₹31,365</div><div class="s" style="color:var(--muted)">TRENT</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Same rules, both models</h3>
+          <div class="tblwrap" style="margin-top:8px">
+            <table style="display:table">
+              <thead><tr><th>&nbsp;</th><th>Model 01 &middot; Equity</th><th>Model 02 &middot; Premium</th></tr></thead>
+              <tbody>
+                <tr><td><b>Money made when</b></td><td>Price goes up over weeks</td><td>Price stops falling</td></tr>
+                <tr><td><b>Holding period</b></td><td>Weeks to months</td><td>6.3 days average</td></tr>
+                <tr><td><b>Biggest danger</b></td><td>Slow drift down</td><td>Fast fall &mdash; loss exceeds premium</td></tr>
+                <tr><td><b>Capital</b></td><td>₹10,00,000</td><td>₹25,00,000</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Equity curve</h2>
+      <p class="sub">Notional ₹25 lakh book, marked daily at chain prices. The line below the start is the only part that matters.</p>
+      <div class="curve">
+        <div class="lg">
+          <span><span class="dot" style="background:#047857"></span>Book value</span>
+          <span><span class="dot" style="background:#cbd5e1"></span>Start capital ₹25,00,000</span>
+          <span>Peak-to-date fall: <b>−1.56%</b></span>
+        </div>
+        <svg viewBox="0 0 800 220" role="img" aria-label="Notional book value over time, starting at Rs 25,00,000" style="width:100%;height:auto;display:block"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#047857" stop-opacity=".22"/><stop offset="100%" stop-color="#047857" stop-opacity="0"/></linearGradient></defs><line x1="8" y1="151.9" x2="792" y2="151.9" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 5"/><polygon points="8.0,151.9 24.0,139.4 40.0,145.8 56.0,145.8 72.0,149.5 88.0,144.4 104.0,141.7 120.0,141.7 136.0,137.3 152.0,153.6 168.0,176.4 184.0,176.8 200.0,176.8 216.0,123.5 232.0,142.1 248.0,143.9 264.0,125.3 280.0,147.4 296.0,134.3 312.0,123.3 328.0,93.1 344.0,101.0 360.0,98.0 376.0,101.5 392.0,105.6 408.0,153.7 424.0,127.5 440.0,114.6 456.0,111.5 472.0,108.0 488.0,75.8 504.0,50.0 520.0,43.9 536.0,35.2 552.0,46.4 568.0,55.4 584.0,54.4 600.0,41.9 616.0,69.2 632.0,68.7 648.0,57.4 664.0,66.8 680.0,65.3 696.0,57.4 712.0,45.0 728.0,46.9 744.0,49.5 760.0,42.8 776.0,38.3 792.0,38.3 792.0,198.0 8.0,198.0" fill="url(#g1)"/><polyline points="8.0,151.9 24.0,139.4 40.0,145.8 56.0,145.8 72.0,149.5 88.0,144.4 104.0,141.7 120.0,141.7 136.0,137.3 152.0,153.6 168.0,176.4 184.0,176.8 200.0,176.8 216.0,123.5 232.0,142.1 248.0,143.9 264.0,125.3 280.0,147.4 296.0,134.3 312.0,123.3 328.0,93.1 344.0,101.0 360.0,98.0 376.0,101.5 392.0,105.6 408.0,153.7 424.0,127.5 440.0,114.6 456.0,111.5 472.0,108.0 488.0,75.8 504.0,50.0 520.0,43.9 536.0,35.2 552.0,46.4 568.0,55.4 584.0,54.4 600.0,41.9 616.0,69.2 632.0,68.7 648.0,57.4 664.0,66.8 680.0,65.3 696.0,57.4 712.0,45.0 728.0,46.9 744.0,49.5 760.0,42.8 776.0,38.3 792.0,38.3" fill="none" stroke="#047857" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="792.0" cy="38.3" r="4.5" fill="#047857" stroke="#fff" stroke-width="2"/><text x="10" y="143" font-family="Outfit,sans-serif" font-size="13" font-weight="700" fill="#475569">₹25,00,000</text><text x="10" y="216" font-family="Outfit,sans-serif" font-size="13" font-weight="700" fill="#475569">2026-09-20</text><text x="792" y="216" font-family="Outfit,sans-serif" font-size="13" font-weight="700" fill="#475569" text-anchor="end">2026-11-28</text></svg>
+      </div>
+    </section>
+
+    <section>
+      <h2>Trade stories</h2>
+      <p class="sub">Two real legs from the ledger &mdash; one booked in a day, one rolled after taking the loss. Both are published.</p>
+      <div class="seg" role="tablist" aria-label="Choose a trade story">
+        <button role="tab" aria-selected="true" data-story="win">The quick win</button>
+        <button role="tab" aria-selected="false" data-story="roll">The rollover</button>
+      </div>
+      <div class="stepper" id="steps" role="tablist" aria-label="Trade steps"></div>
+      <div class="story" id="storyPanel">
+        <div class="st" id="sLabel"></div>
+        <div class="sv" id="sValue"></div>
+        <p id="sText"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Closed trades</h2>
+      <p class="sub">Strike is published only after the position is closed. Open legs are listed without a strike for the same reason.</p>
+      <div class="card" style="padding:8px 8px 4px">
+        <div class="tblwrap">
+          <table>
+            <thead><tr>
+              <th>Exit</th><th>Symbol</th><th class="n">Strike</th><th class="n">In</th><th class="n">Out</th><th class="n">Days</th><th class="n">P&amp;L</th><th>Exit reason</th>
+            </tr></thead>
+            <tbody>
+              <tr><td>2026-11-26</td><td class="sym">TATASTEEL</td><td class="n">₹150</td><td class="n">2.72</td><td class="n">1.79</td><td class="n">1</td><td class="n" style="color:var(--up);font-weight:800">+2,558</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (chain ASK ₹1.81 &lt;= target ₹1.90…</td></tr>
+              <tr><td>2026-11-20</td><td class="sym">ONGC</td><td class="n">₹250</td><td class="n">18.01</td><td class="n">26.41</td><td class="n">17</td><td class="n" style="color:var(--down);font-weight:800">−18,900</td><td style="color:var(--muted);font-size:12.5px">R10 ROLLOVER -&gt; 2026-12-29, same strike 250 PE…</td></tr>
+              <tr><td>2026-11-20</td><td class="sym">TCS</td><td class="n">₹2,400</td><td class="n">37.35</td><td class="n">20.54</td><td class="n">2</td><td class="n" style="color:var(--up);font-weight:800">+3,782</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (stock high ₹2,414.80 &gt;= trigger ₹2,412.31)…</td></tr>
+              <tr><td>2026-11-19</td><td class="sym">DABUR</td><td class="n">₹400</td><td class="n">19.05</td><td class="n">9.53</td><td class="n">14</td><td class="n" style="color:var(--up);font-weight:800">+11,900</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (stock high ₹394.60 &gt;= trigger ₹391.10)…</td></tr>
+              <tr><td>2026-11-16</td><td class="sym">TCS</td><td class="n">₹2,400</td><td class="n">36.50</td><td class="n">25.55</td><td class="n">3</td><td class="n" style="color:var(--up);font-weight:800">+2,464</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (stock high ₹2,449.90 &gt;= trigger ₹2,426.31)…</td></tr>
+              <tr><td>2026-11-03</td><td class="sym">M&amp;M</td><td class="n">₹2,850</td><td class="n">75.60</td><td class="n">46.85</td><td class="n">4</td><td class="n" style="color:var(--up);font-weight:800">+5,750</td><td style="color:var(--muted);font-size:12.5px">R9: 38% decay, 2 market days hold</td></tr>
+              <tr><td>2026-11-02</td><td class="sym">ONGC</td><td class="n">₹250</td><td class="n">20.07</td><td class="n">17.06</td><td class="n">7</td><td class="n" style="color:var(--up);font-weight:800">+6,773</td><td style="color:var(--muted);font-size:12.5px">R10 ROLL EXIT: chain loss recovered</td></tr>
+              <tr><td>2026-11-02</td><td class="sym">BAJAJFINSV</td><td class="n">₹1,650</td><td class="n">40.76</td><td class="n">26.86</td><td class="n">5</td><td class="n" style="color:var(--up);font-weight:800">+4,170</td><td style="color:var(--muted);font-size:12.5px">R9: 34% decay, 3 market days hold</td></tr>
+              <tr><td>2026-10-30</td><td class="sym">TRENT</td><td class="n">₹2,950</td><td class="n">206.15</td><td class="n">37.75</td><td class="n">4</td><td class="n" style="color:var(--up);font-weight:800">+37,890</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (chain ASK ₹38.05 &lt;= target ₹62.63)…</td></tr>
+              <tr><td>2026-10-26</td><td class="sym">ONGC</td><td class="n">₹250</td><td class="n">19.96</td><td class="n">22.59</td><td class="n">27</td><td class="n" style="color:var(--down);font-weight:800">−5,917</td><td style="color:var(--muted);font-size:12.5px">R10 ROLLOVER -&gt; 2026-11-23, same strike 250 PE…</td></tr>
+              <tr><td>2026-10-26</td><td class="sym">TRENT</td><td class="n">₹2,950</td><td class="n">50.20</td><td class="n">189.60</td><td class="n">12</td><td class="n" style="color:var(--down);font-weight:800">−31,365</td><td style="color:var(--muted);font-size:12.5px">R10 ROLLOVER -&gt; 2026-11-23, same strike 2950 PE…</td></tr>
+              <tr><td>2026-10-26</td><td class="sym">ASIANPAINT</td><td class="n">₹2,350</td><td class="n">49.20</td><td class="n">29.82</td><td class="n">10</td><td class="n" style="color:var(--up);font-weight:800">+4,845</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (chain ₹29.82 &lt;= target ₹34.44)…</td></tr>
+              <tr><td>2026-10-15</td><td class="sym">DABUR</td><td class="n">₹400</td><td class="n">21.00</td><td class="n">10.50</td><td class="n">15</td><td class="n" style="color:var(--up);font-weight:800">+13,125</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (stock high ₹392.90 &gt;= trigger ₹391.00)…</td></tr>
+              <tr><td>2026-10-13</td><td class="sym">M&amp;M</td><td class="n">₹2,850</td><td class="n">59.95</td><td class="n">39.70</td><td class="n">7</td><td class="n" style="color:var(--up);font-weight:800">+4,050</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (chain ₹39.70 &lt;= target ₹41.96)…</td></tr>
+              <tr><td>2026-10-09</td><td class="sym">NIFTY</td><td class="n">₹22,250</td><td class="n">152.47</td><td class="n">106.73</td><td class="n">1</td><td class="n" style="color:var(--up);font-weight:800">+2,973</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (stock high ₹22,580.75 &gt;= trigger ₹22,295.27)…</td></tr>
+              <tr><td>2026-10-08</td><td class="sym">TRENT</td><td class="n">₹2,900</td><td class="n">71.62</td><td class="n">50.13</td><td class="n">1</td><td class="n" style="color:var(--up);font-weight:800">+4,835</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (stock high ₹2,936.00 &gt;= trigger ₹2,931.65)…</td></tr>
+              <tr><td>2026-10-06</td><td class="sym">TRENT</td><td class="n">₹2,600</td><td class="n">70.50</td><td class="n">9.22</td><td class="n">6</td><td class="n" style="color:var(--up);font-weight:800">+13,788</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (chain ₹9.22 &lt;= target ₹35.25)…</td></tr>
+              <tr><td>2026-09-29</td><td class="sym">HCLTECH</td><td class="n">₹1,250</td><td class="n">3.67</td><td class="n">2.57</td><td class="n">1</td><td class="n" style="color:var(--up);font-weight:800">+440</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (stock high ₹1,261.00 &gt;= trigger ₹1,247.43)…</td></tr>
+              <tr><td>2026-09-29</td><td class="sym">ONGC</td><td class="n">₹250</td><td class="n">19.89</td><td class="n">20.05</td><td class="n">1</td><td class="n" style="color:var(--down);font-weight:800">−360</td><td style="color:var(--muted);font-size:12.5px">R10 ROLLOVER -&gt; 2026-10-27, same strike 250 PE…</td></tr>
+              <tr><td>2026-09-29</td><td class="sym">M&amp;M</td><td class="n">₹3,000</td><td class="n">24.73</td><td class="n">17.31</td><td class="n">1</td><td class="n" style="color:var(--up);font-weight:800">+1,484</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (stock high ₹2,991.00 &gt;= trigger ₹2,982.69)…</td></tr>
+              <tr><td>2026-09-29</td><td class="sym">NIFTY</td><td class="n">₹22,800</td><td class="n">70.00</td><td class="n">49.00</td><td class="n">1</td><td class="n" style="color:var(--up);font-weight:800">+1,365</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (stock high ₹22,753.25 &gt;= trigger ₹22,751.00)…</td></tr>
+              <tr><td>2026-09-26</td><td class="sym">HCLTECH</td><td class="n">₹1,250</td><td class="n">11.88</td><td class="n">5.28</td><td class="n">3</td><td class="n" style="color:var(--up);font-weight:800">+2,640</td><td style="color:var(--muted);font-size:12.5px">GTT FILLED (chain ₹5.28 &lt;= target ₹8.32, 30% decay)</td></tr>
+              <tr><td>2026-09-22</td><td class="sym">HCLTECH</td><td class="n">₹1,250</td><td class="n">27.45</td><td class="n">17.52</td><td class="n">2</td><td class="n" style="color:var(--up);font-weight:800">+3,972</td><td style="color:var(--muted);font-size:12.5px">R9: 1 market day 30% decay</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="mob-cards">
+          <div class="tcard"><div class="top"><div><div class="sym">TATASTEEL</div><div style="font-size:12px;color:var(--muted)">2026-11-25 &middot; ₹150 strike</div></div><div style="font-weight:900;color:var(--up);font-variant-numeric:tabular-nums">+2,558</div></div><div class="dt"><div>Premium in <b>₹2.72</b></div><div>Premium out <b>₹1.79</b></div><div>Held <b>1 day(s)</b></div><div>Exit <b>2026-11-26</b></div></div><div class="why">GTT FILLED (chain ASK ₹1.81 &lt;= target ₹1.90, R9 rung 1)</div></div>
+          <div class="tcard"><div class="top"><div><div class="sym">ONGC</div><div style="font-size:12px;color:var(--muted)">2026-11-03 &middot; ₹250 strike</div></div><div style="font-weight:900;color:var(--down);font-variant-numeric:tabular-nums">−18,900</div></div><div class="dt"><div>Premium in <b>₹18.01</b></div><div>Premium out <b>₹26.41</b></div><div>Held <b>17 day(s)</b></div><div>Exit <b>2026-11-20</b></div></div><div class="why">R10 ROLLOVER -&gt; 2026-12-29, same strike 250 PE @ ₹25.85</div></div>
+          <div class="tcard"><div class="top"><div><div class="sym">TCS</div><div style="font-size:12px;color:var(--muted)">2026-11-18 &middot; ₹2,400 strike</div></div><div style="font-weight:900;color:var(--up);font-variant-numeric:tabular-nums">+3,782</div></div><div class="dt"><div>Premium in <b>₹37.35</b></div><div>Premium out <b>₹20.54</b></div><div>Held <b>2 day(s)</b></div><div>Exit <b>2026-11-20</b></div></div><div class="why">GTT FILLED (stock high ₹2,414.80 &gt;= trigger ₹2,412.31)</div></div>
+          <div class="tcard"><div class="top"><div><div class="sym">DABUR</div><div style="font-size:12px;color:var(--muted)">2026-11-05 &middot; ₹400 strike</div></div><div style="font-weight:900;color:var(--up);font-variant-numeric:tabular-nums">+11,900</div></div><div class="dt"><div>Premium in <b>₹19.05</b></div><div>Premium out <b>₹9.53</b></div><div>Held <b>14 day(s)</b></div><div>Exit <b>2026-11-19</b></div></div><div class="why">GTT FILLED (stock high ₹394.60 &gt;= trigger ₹391.10)</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Open positions</h2>
+      <p class="sub">Live legs, marked at the latest chain price. Strike withheld until exit.</p>
+      <div class="card" style="border-left:4px solid #f59e0b"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap"><div><div class="sym" style="font-size:18px">ONGC <span class="tag">stock</span></div><div style="font-size:13px;color:var(--muted)">Expiry 2026-12-29 &middot; held 8 day(s)</div></div><div style="text-align:right"><div style="font-size:20px;font-weight:900;color:var(--up);font-variant-numeric:tabular-nums">+1,823</div><div style="font-size:12px;color:var(--muted)">unrealised</div></div></div><div class="dt" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:13px;color:var(--muted);margin-top:12px"><div>Sold at <b style="color:var(--ink)">₹25.85</b></div><div>Mark now <b style="color:var(--ink)">₹25.04</b></div><div>Premium decayed <b style="color:var(--ink)">3.1%</b></div><div>Margin blocked <b style="color:var(--ink)">₹1,30,835</b></div></div><div style="margin-top:10px;font-size:12px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px">Strike withheld until exit, per disclosure rule.</div></div>
+    </section>
+
+  </div>
+</main>
+
+<div class="disc">
+  <div class="wrap">
+    <p><strong>Paper model, not advice.</strong> MarketBeacon Pro is not a SEBI-registered investment adviser or research analyst. Nothing on this page is a recommendation, a tip or a signal.</p>
+    <p>This is a simulation on a notional book. Returns are shown gross of brokerage, STT, exchange charges, stamp duty, GST and slippage; a real account would have made less. Past simulated results do not indicate future returns. Option selling carries the risk of loss larger than the premium collected.</p>
+    <p>Strikes on open positions are withheld and published only after exit, so this page cannot be copied into a live trade. Figures are recalculated from the model ledger each trading day.</p>
+  </div>
+</div>
+
+<footer class="ftr">
+  <div class="wrap" style="display:flex;flex-wrap:wrap;gap:8px 16px">
+    <span>© 2026 MarketBeacon Pro</span>
+    <a href="/">Home</a>
+    <a href="/analysis/">Stock Directory</a>
+    <a href="/model-portfolio">Model 01</a>
+    <a href="/methodology">Learn</a>
+    <a href="/blog/">Blog</a>
+    <a href="/license-desk">Plans</a>
+    <a href="/disclaimer">Disclaimer</a>
+  </div>
+</footer>
+
+<script src="/js/put-premium.js" defer></script>
+</body>
+</html>
