@@ -44,6 +44,7 @@ import { scheduleAuditCron } from './cron/auditScheduler.js';
 import { backtestAllStrategies, backtestStrategy } from './services/backtestEngine.js';
 import { analyzeStock, chatWithAI } from './services/aiService.js';
 import { initModelPortfolioTables, getModelPortfolioOverview, getModelPortfolioJournal, getModelPortfolioDailyJournal, getStockLifecycle, getCapitalCompounding, simulateDay, runModelPortfolioSimulation, MODEL_START_DATE, INITIAL_CAPITAL, TARGET_HOLDINGS, SECTOR_LIMIT_PCT, CAP_SLOTS, RULE_VERSION } from './services/modelPortfolioEngine.js';
+import { reconcileContent, toISODate, computeReadTime, DEFAULT_AUTHOR, inferStockAnalysisTarget } from './scripts/reconcileContent.js';
 
 dotenv.config();
 
@@ -474,29 +475,14 @@ app.get('/api/og/:symbol', async (req, res) => {
     const s = canonicalSymbol(symbol);
     const snapshot = await getSnapshotFromCloud([s]);
     const snap = snapshot[s];
-    let score = 50, smartMoney = 50, upside = 20, isPass = false, name = s;
+    let score = 50, smartMoney = 50, isPass = false, name = s;
 
     if (snap) {
       name = snap.quote?.longName || snap.quote?.shortName || s;
-      const audit = await validateBatch9(s, snap, 'Elite Basket');
+      const audit = await validateBatch9(s, snap, resolveSymbolBasket(s));
       score = Math.round(audit.score || 50);
       smartMoney = Math.round(audit.smartMoneyTotal || 50);
       isPass = audit.isPass || false;
-      let maxUpside = 30;
-      for (const strat of (STRATEGIES || [])) {
-        const sRes: any = await runStrategyAnalysis(strat.id, snap, snap.quote.marketCap, 'Elite Basket');
-        if (sRes?.isBuyZone && sRes?.target) {
-          const lastQuote = snap.quotes?.[snap.quotes.length - 1];
-          if (lastQuote) {
-            const currentPrice = lastQuote.close || sRes.entryPrice || 0;
-            if (currentPrice && sRes.target) {
-              const potential = ((sRes.target / currentPrice) - 1) * 100;
-              if (potential > 0 && (maxUpside === null || potential > maxUpside)) maxUpside = Math.round(potential);
-            }
-          }
-        }
-      }
-      upside = maxUpside;
     }
 
     res.setHeader('Content-Type', 'image/svg+xml');
@@ -505,6 +491,7 @@ app.get('/api/og/:symbol', async (req, res) => {
     const barColor = score >= 80 ? '#10b981' : (score >= 65 ? '#f59e0b' : '#ef4444');
     const gaugePercent = Math.min(score, 100);
     const gaugeArc = (gaugePercent / 100) * 283;
+    const statusText = isPass ? 'QUALIFIED' : (score >= 60 ? 'WATCH' : 'REVIEW');
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <defs>
@@ -527,30 +514,30 @@ app.get('/api/og/:symbol', async (req, res) => {
   <rect x="40" y="570" width="1120" height="1" fill="#1e293b"/>
   <rect x="0" y="0" width="200" height="630" fill="url(#glow)" opacity="0.5"/>
   <text x="60" y="80" font-family="system-ui,sans-serif" font-size="28" font-weight="800" fill="white" letter-spacing="2">MARKETBEACON</text>
-  <text x="60" y="110" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#64748b" letter-spacing="3">INSTITUTIONAL ANALYSIS</text>
+  <text x="60" y="110" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#94a3b8" letter-spacing="3">INSTITUTIONAL ANALYSIS</text>
   <text x="60" y="180" font-family="system-ui,sans-serif" font-size="72" font-weight="900" fill="white" letter-spacing="1">${s}</text>
   <text x="60" y="210" font-family="system-ui,sans-serif" font-size="20" font-weight="400" fill="#94a3b8">${name.length > 40 ? name.slice(0, 40) + '...' : name}</text>
   <line x1="60" y1="235" x2="260" y2="235" stroke="#334155" stroke-width="1"/>
-  <text x="60" y="270" font-family="system-ui,sans-serif" font-size="14" font-weight="600" fill="#64748b" letter-spacing="2">AUDIT SCORE</text>
+  <text x="60" y="270" font-family="system-ui,sans-serif" font-size="14" font-weight="600" fill="#94a3b8" letter-spacing="2">AUDIT SCORE</text>
   <text x="60" y="340" font-family="system-ui,sans-serif" font-size="96" font-weight="900" fill="${barColor}" filter="url(#neon)">${score}</text>
   <text x="60" y="370" font-family="system-ui,sans-serif" font-size="18" font-weight="600" fill="${barColor}">/ 100</text>
-  <text x="140" y="340" font-family="system-ui,sans-serif" font-size="20" font-weight="500" fill="#64748b">${isPass ? '✓ PASS' : '— REVIEW'}</text>
+  <text x="140" y="340" font-family="system-ui,sans-serif" font-size="20" font-weight="500" fill="#94a3b8">${isPass ? '✓ PASS' : '— REVIEW'}</text>
   <line x1="60" y1="410" x2="260" y2="410" stroke="#334155" stroke-width="1"/>
-  <text x="60" y="445" font-family="system-ui,sans-serif" font-size="14" font-weight="600" fill="#64748b" letter-spacing="2">SMART MONEY</text>
+  <text x="60" y="445" font-family="system-ui,sans-serif" font-size="14" font-weight="600" fill="#94a3b8" letter-spacing="2">SMART MONEY</text>
   <text x="60" y="485" font-family="system-ui,sans-serif" font-size="40" font-weight="800" fill="${smartMoney >= 65 ? '#10b981' : '#f59e0b'}">${smartMoney}%</text>
   <line x1="60" y1="530" x2="260" y2="530" stroke="#334155" stroke-width="1"/>
-  <text x="60" y="565" font-family="system-ui,sans-serif" font-size="14" font-weight="600" fill="#64748b" letter-spacing="2">MODEL PROJECTION</text>
-  <text x="60" y="605" font-family="system-ui,sans-serif" font-size="40" font-weight="800" fill="#06b6d4">+${upside}%</text>
+  <text x="60" y="565" font-family="system-ui,sans-serif" font-size="14" font-weight="600" fill="#94a3b8" letter-spacing="2">AUDIT STATUS</text>
+  <text x="60" y="605" font-family="system-ui,sans-serif" font-size="36" font-weight="800" fill="${barColor}">${statusText}</text>
   <circle cx="1000" cy="315" r="140" fill="none" stroke="#1e293b" stroke-width="12"/>
   <circle cx="1000" cy="315" r="140" fill="none" stroke="${barColor}" stroke-width="12" stroke-dasharray="${gaugeArc}" stroke-dashoffset="0" stroke-linecap="round" transform="rotate(-90 1000 315)" opacity="0.9"/>
-  <text x="1000" y="295" font-family="system-ui,sans-serif" font-size="16" font-weight="600" fill="#64748b" text-anchor="middle">CONFIDENCE</text>
-  <text x="1000" y="335" font-family="system-ui,sans-serif" font-size="48" font-weight="900" fill="white" text-anchor="middle">${score}%</text>
-  <rect x="880" y="560" width="240" height="36" rx="18" fill="none" stroke="#334155" stroke-width="1"/>
-  <text x="1000" y="583" font-family="system-ui,sans-serif" font-size="13" font-weight="500" fill="#64748b" text-anchor="middle">marketbeaconpro.com/analysis/${s}</text>
-  <circle cx="1140" cy="583" r="4" fill="#06b6d4"/>
-  <circle cx="1155" cy="583" r="4" fill="#10b981"/>
-  <circle cx="1170" cy="583" r="4" fill="#f59e0b"/>
-  <text x="60" y="622" font-family="system-ui,sans-serif" font-size="10" font-weight="400" fill="#475569" letter-spacing="1">For educational purposes only · Not investment advice</text>
+  <text x="1000" y="295" font-family="system-ui,sans-serif" font-size="16" font-weight="600" fill="#94a3b8" text-anchor="middle">RULES SCORE</text>
+  <text x="1000" y="335" font-family="system-ui,sans-serif" font-size="48" font-weight="900" fill="white" text-anchor="middle">${score}/100</text>
+  <rect x="850" y="560" width="290" height="36" rx="18" fill="none" stroke="#334155" stroke-width="1"/>
+  <text x="995" y="583" font-family="system-ui,sans-serif" font-size="13" font-weight="500" fill="#94a3b8" text-anchor="middle">marketbeaconpro.com/analysis/${s}/</text>
+  <circle cx="1155" cy="583" r="4" fill="#06b6d4"/>
+  <circle cx="1170" cy="583" r="4" fill="#10b981"/>
+  <circle cx="1185" cy="583" r="4" fill="#f59e0b"/>
+  <text x="60" y="622" font-family="system-ui,sans-serif" font-size="10" font-weight="400" fill="#94a3b8" letter-spacing="1">For educational purposes only · Not investment advice</text>
 </svg>`;
     res.send(svg);
   } catch (e: any) {
@@ -1185,6 +1172,377 @@ app.get('/api/backtest/nifty-comparison', async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+function resolveSymbolBasket(cleanSym: string): string {
+  for (const [basketName, symbols] of Object.entries(BASKETS)) {
+    if (symbols.includes(cleanSym)) return basketName;
+  }
+  return 'Elite Basket';
+}
+
+function resolveCapCategory(marketCap: number | undefined | null): 'LARGE' | 'MID' | 'SMALL' | 'MICRO' | null {
+  const capCr = (Number(marketCap) || 0) / 10000000;
+  if (capCr <= 0) return null;
+  if (capCr >= 100000) return 'LARGE';
+  if (capCr >= 33000) return 'MID';
+  if (capCr >= 15000) return 'SMALL';
+  return 'MICRO';
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function buildFiveYearHistory(snap: any, audit: any) {
+  const scr = snap?.screener || {};
+  const annual = scr.annual || {};
+  const bs = scr.balanceSheet || {};
+  const sales: number[] = Array.isArray(annual.sales) ? annual.sales : [];
+  const netProfits: number[] = Array.isArray(annual.netProfit) ? annual.netProfit : [];
+  const opmArr: number[] = Array.isArray(annual.opm) ? annual.opm : [];
+  const epsArr: number[] = Array.isArray(annual.eps) ? annual.eps : [];
+  const pbtArr: number[] = Array.isArray(annual.pbt) ? annual.pbt : [];
+  const roeArr: number[] = Array.isArray(annual.roe) ? annual.roe : [];
+  const roceArr: number[] = Array.isArray(annual.roce) ? annual.roce : [];
+  const shareCapArr: number[] = Array.isArray(bs.shareCapital) ? bs.shareCapital : [];
+  const reservesArr: number[] = Array.isArray(bs.reserves) ? bs.reserves : [];
+  const borrowingsArr: number[] = Array.isArray(bs.borrowings) ? bs.borrowings : [];
+  const customYears: string[] = Array.isArray(annual.years) ? annual.years : [];
+
+  const n = Math.min(5, Math.max(sales.length, netProfits.length, epsArr.length, roeArr.length, 0));
+  const refIso = toISODate(snap?.lastUpdated || snap?.quotes?.at(-1)?.date, '2026-11-30');
+  const endFy = parseInt(refIso.slice(0, 4), 10) || 2026;
+
+  if (n === 0) {
+    const fallbackRoe = audit?.metrics?.roe ?? formatPercentage(scr.returnOnEquity || snap?.quote?.roe || 0);
+    const fallbackRoce = audit?.metrics?.roce ?? formatPercentage(scr.roce || 0);
+    const latestSales = scr.currentSales ?? scr.athSales ?? null;
+    const latestProfit = scr.currentNetProfit ?? scr.athNetProfit ?? null;
+    if (latestSales == null && latestProfit == null && !fallbackRoe && !fallbackRoce) return [];
+    return [{
+      year: `FY${String(endFy).slice(-2)}`,
+      roe: fallbackRoe ? round2(fallbackRoe) : null,
+      roce: fallbackRoce ? round2(fallbackRoce) : null,
+      sales: latestSales != null ? round2(Number(latestSales)) : null,
+      netProfit: latestProfit != null ? round2(Number(latestProfit)) : null,
+      opm: scr.ratios?.operatingMargin != null ? round2(Number(scr.ratios.operatingMargin)) : null,
+      eps: scr.currentEPS != null ? round2(Number(scr.currentEPS)) : null,
+    }];
+  }
+
+  const tail = <T>(arr: T[], count: number): Array<T | undefined> => {
+    if (arr.length >= count) return arr.slice(-count);
+    return [...new Array(count - arr.length).fill(undefined), ...arr];
+  };
+
+  const sTail = tail(sales, n);
+  const pTail = tail(netProfits, n);
+  const oTail = tail(opmArr, n);
+  const eTail = tail(epsArr, n);
+  const pbtTail = tail(pbtArr, n);
+  const roeTail = tail(roeArr, n);
+  const roceTail = tail(roceArr, n);
+  const scTail = tail(shareCapArr, n);
+  const resTail = tail(reservesArr, n);
+  const borTail = tail(borrowingsArr, n);
+  const yrTail = tail(customYears, n);
+
+  const out: Array<{ year: string; roe: number | null; roce: number | null; sales: number | null; netProfit: number | null; opm: number | null; eps: number | null }> = [];
+  for (let i = 0; i < n; i++) {
+    const fyYear = endFy - (n - 1 - i);
+    const year = yrTail[i] ? String(yrTail[i]) : `FY${String(fyYear).slice(-2)}`;
+    const pat = pTail[i] != null && Number.isFinite(Number(pTail[i])) ? Number(pTail[i]) : null;
+    const eq = (Number(scTail[i] || 0) + Number(resTail[i] || 0));
+    const bor = Number(borTail[i] || 0);
+    const pbt = pbtTail[i] != null && Number.isFinite(Number(pbtTail[i])) ? Number(pbtTail[i]) : null;
+
+    let roeVal: number | null = roeTail[i] != null && Number.isFinite(Number(roeTail[i])) ? round2(Number(roeTail[i])) : null;
+    if (roeVal == null && pat != null && eq > 0) roeVal = round2((pat / eq) * 100);
+    if (roeVal == null && i === n - 1 && (audit?.metrics?.roe || scr.returnOnEquity)) {
+      roeVal = round2(audit?.metrics?.roe ?? formatPercentage(scr.returnOnEquity));
+    }
+
+    let roceVal: number | null = roceTail[i] != null && Number.isFinite(Number(roceTail[i])) ? round2(Number(roceTail[i])) : null;
+    if (roceVal == null && pbt != null && (eq + bor) > 0) roceVal = round2((pbt / (eq + bor)) * 100);
+    if (roceVal == null && i === n - 1 && (audit?.metrics?.roce || scr.roce)) {
+      roceVal = round2(audit?.metrics?.roce ?? formatPercentage(scr.roce));
+    }
+
+    out.push({
+      year,
+      roe: roeVal,
+      roce: roceVal,
+      sales: sTail[i] != null && Number.isFinite(Number(sTail[i])) ? round2(Number(sTail[i])) : null,
+      netProfit: pat != null ? round2(pat) : null,
+      opm: oTail[i] != null && Number.isFinite(Number(oTail[i])) ? round2(Number(oTail[i])) : null,
+      eps: eTail[i] != null && Number.isFinite(Number(eTail[i])) ? round2(Number(eTail[i])) : null,
+    });
+  }
+  return out;
+}
+
+function buildShareholdingDelta(snap: any, audit: any) {
+  const sh = snap?.screener?.shareholding || snap?.quote?.shareholding || {};
+  const trends = sh.trends || {};
+  const promSeries: number[] = Array.isArray(trends.promoter) ? trends.promoter.slice(-4) : [];
+  const fiiSeries: number[] = Array.isArray(trends.fii) ? trends.fii.slice(-4) : [];
+  const diiSeries: number[] = Array.isArray(trends.dii) ? trends.dii.slice(-4) : [];
+
+  const len = Math.max(promSeries.length, fiiSeries.length, diiSeries.length);
+  if (len === 0) {
+    const promoter = round2(Number(audit?.metrics?.promoter ?? sh.promoter ?? 0));
+    const fii = round2(Number(audit?.metrics?.fii ?? sh.fii ?? 0));
+    const dii = round2(Number(audit?.metrics?.dii ?? sh.dii ?? 0));
+    return [{
+      quarter: 'Latest',
+      promoter,
+      fii,
+      dii,
+      public: Math.max(0, round2(100 - (promoter + fii + dii))),
+      promoterDelta: null,
+      fiiDelta: null,
+      diiDelta: null,
+    }];
+  }
+
+  const align = (arr: number[]) => arr.length >= len ? arr.slice(-len) : [...new Array(len - arr.length).fill(null), ...arr];
+  const p = align(promSeries);
+  const f = align(fiiSeries);
+  const d = align(diiSeries);
+
+  const rows: Array<{
+    quarter: string;
+    promoter: number;
+    fii: number;
+    dii: number;
+    public: number;
+    promoterDelta: number | null;
+    fiiDelta: number | null;
+    diiDelta: number | null;
+  }> = [];
+
+  for (let i = 0; i < len; i++) {
+    const pv = p[i] != null ? round2(Number(p[i])) : round2(Number(audit?.metrics?.promoter ?? sh.promoter ?? 0));
+    const fv = f[i] != null ? round2(Number(f[i])) : round2(Number(audit?.metrics?.fii ?? sh.fii ?? 0));
+    const dv = d[i] != null ? round2(Number(d[i])) : round2(Number(audit?.metrics?.dii ?? sh.dii ?? 0));
+    const prev = i > 0 ? rows[i - 1] : null;
+    rows.push({
+      quarter: i === len - 1 ? 'Latest' : `Q-${len - 1 - i}`,
+      promoter: pv,
+      fii: fv,
+      dii: dv,
+      public: Math.max(0, round2(100 - (pv + fv + dv))),
+      promoterDelta: prev ? round2(pv - prev.promoter) : null,
+      fiiDelta: prev ? round2(fv - prev.fii) : null,
+      diiDelta: prev ? round2(dv - prev.dii) : null,
+    });
+  }
+  return rows;
+}
+
+function normalizeCheckStatus(pass: unknown): 'PASS' | 'WARN' | 'FAIL' | 'NO_DATA' {
+  if (pass === true) return 'PASS';
+  if (pass === false) return 'FAIL';
+  const s = String(pass || '').toUpperCase();
+  if (s.includes('NO DATA') || s.includes('NO PE DATA')) return 'NO_DATA';
+  if (['PASSED', 'LOW', 'POSITIVE', 'FULL'].includes(s)) return 'PASS';
+  if (s.includes('FAIL') || s.includes('REJECT') || s === 'OVER') return 'FAIL';
+  return 'WARN';
+}
+
+function buildRuleDiagnostic(symbol: string, audit: any) {
+  const pillars = [
+    { name: 'Profitability Quality', score: audit?.profitabilityQuality?.score ?? 0, max: audit?.profitabilityQuality?.max ?? 25, checks: audit?.profitabilityQuality?.checks || [] },
+    { name: 'Balance Sheet Safety', score: audit?.balanceSheetSafety?.score ?? 0, max: audit?.balanceSheetSafety?.max ?? 25, checks: audit?.balanceSheetSafety?.checks || [] },
+    { name: 'Growth Quality', score: audit?.growthQuality?.score ?? 0, max: audit?.growthQuality?.max ?? 25, checks: audit?.growthQuality?.checks || [] },
+    { name: 'Efficiency & Governance', score: audit?.efficiencyGovernance?.score ?? 0, max: audit?.efficiencyGovernance?.max ?? 25, checks: audit?.efficiencyGovernance?.checks || [] },
+  ];
+
+  const rules: Array<{ label: string; category: string; value: string; status: 'PASS' | 'WARN' | 'FAIL' | 'NO_DATA'; note: string }> = [];
+  for (const pillar of pillars) {
+    for (const c of pillar.checks) {
+      const status = normalizeCheckStatus(c.pass);
+      rules.push({
+        label: String(c.label || ''),
+        category: pillar.name,
+        value: String(c.value ?? 'N/A'),
+        status,
+        note: typeof c.pass === 'string' ? c.pass : (c.pass ? 'Passed model threshold' : 'Below model threshold'),
+      });
+    }
+  }
+
+  const hardRejectReasons: string[] = [];
+  const m = audit?.metrics || {};
+  if (audit?.fundamentalDataMissing) hardRejectReasons.push('Incomplete fundamental sales/profit history');
+  if (m.deThresholds?.hardReject != null && Number(m.debtToEquity) > Number(m.deThresholds.hardReject)) {
+    hardRejectReasons.push(`Debt/Equity ${round2(Number(m.debtToEquity))} exceeds sector cap ${m.deThresholds.hardReject}`);
+  }
+  if (Number(m.pledged) >= 5) hardRejectReasons.push(`Promoter pledge ${round2(Number(m.pledged))}% is at or above 5% cap`);
+  if (Number(m.smartMoneyTotal) < 20) hardRejectReasons.push(`Combined Promoter+FII+DII holding (${round2(Number(m.smartMoneyTotal))}%) is below 20% floor`);
+  if (rules.some((r) => r.status === 'FAIL' && (r.label.includes('PE') || r.note.includes('OVER') || r.note.includes('REJECT')))) {
+    hardRejectReasons.push('Trailing P/E exceeds historical median valuation guard');
+  }
+
+  const passCount = rules.filter((r) => r.status === 'PASS').length;
+  const verdict = audit?.isPass ? 'QUALIFIED' : (String(audit?.reason || '').includes('Hard Reject') || hardRejectReasons.length > 0 ? 'HARD_REJECT' : 'WATCH');
+  const score = Math.round(audit?.score || 0);
+  const summary = audit?.isPass
+    ? `${symbol} scores ${score}/100 and passes the institutional audit across ${passCount} of ${rules.length} checks with zero hard-reject triggers.`
+    : `${symbol} scores ${score}/100 (${verdict === 'HARD_REJECT' ? 'Hard Reject' : 'Review'}). ${passCount} of ${rules.length} checks passed.${hardRejectReasons.length ? ` Flagged constraints: ${hardRejectReasons.join('; ')}.` : ' Review weaker pillar scores before acting.'}`;
+
+  return { verdict, summary, hardRejectReasons, rules, pillars };
+}
+
+async function buildSectorPeers(cleanSym: string, sector: string, snapshotCache: Record<string, any>) {
+  const candidates: Array<{ sym: string; snap: any; marketCap: number }> = [];
+  const seen = new Set<string>([cleanSym]);
+
+  for (const [sym, mappedSector] of Object.entries(MANUAL_SECTOR_MAP)) {
+    if (seen.has(sym) || sym.startsWith('^') || sym.endsWith('BEES')) continue;
+    if (mappedSector !== sector) continue;
+    const s = snapshotCache[sym] || snapshotCache[`${sym}.NS`];
+    if (s) {
+      seen.add(sym);
+      candidates.push({ sym, snap: s, marketCap: Number(s.quote?.marketCap || 0) });
+    }
+  }
+
+  if (candidates.length < 3) {
+    for (const [k, s] of Object.entries(snapshotCache)) {
+      const sym = canonicalSymbol(k);
+      if (!sym || seen.has(sym) || sym.startsWith('^') || sym.endsWith('BEES')) continue;
+      const sSector = MANUAL_SECTOR_MAP[sym] || s?.screener?.industry || 'General';
+      if (sSector === sector) {
+        seen.add(sym);
+        candidates.push({ sym, snap: s, marketCap: Number(s?.quote?.marketCap || 0) });
+      }
+    }
+  }
+
+  candidates.sort((a, b) => b.marketCap - a.marketCap);
+  const top3 = candidates.slice(0, 3);
+
+  const peers = [];
+  for (const item of top3) {
+    const peerAudit = await validateBatch9(item.sym, item.snap, resolveSymbolBasket(item.sym));
+    const lastPrice = item.snap.quotes?.[item.snap.quotes.length - 1]?.close ?? item.snap.quote?.regularMarketPrice ?? 0;
+    const rawPe = item.snap.screener?.peRatio || item.snap.quote?.pe || 0;
+    const normPe = peerAudit?.metrics?.normalizedPe || 0;
+    const peRatio = (rawPe > 70 && normPe > 0 && normPe < rawPe) ? normPe : rawPe;
+    peers.push({
+      symbol: item.sym,
+      name: item.snap.quote?.longName || item.snap.quote?.shortName || item.sym,
+      score: Math.round(peerAudit.score || 0),
+      roe: round2(peerAudit?.metrics?.roe ?? formatPercentage(item.snap.screener?.returnOnEquity || item.snap.quote?.roe || 0)),
+      roce: round2(peerAudit?.metrics?.roce ?? formatPercentage(item.snap.screener?.roce || 0)),
+      debtToEquity: round2(peerAudit?.metrics?.debtToEquity ?? 0),
+      peRatio: round2(Number(peRatio) || 0),
+      price: round2(Number(lastPrice) || 0),
+      marketCap: item.marketCap,
+      isPass: Boolean(peerAudit.isPass),
+    });
+  }
+  return peers;
+}
+
+app.get('/api/public/analysis', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
+    const sectorFilter = String(req.query.sector || '').trim();
+    const basketFilter = String(req.query.basket || '').trim();
+    const queryFilter = String(req.query.q || '').trim().toUpperCase();
+
+    const snapshotCache = getMarketSnapshot();
+    const universeSet = new Set<string>();
+    for (const s of NIFTY_500) {
+      const clean = canonicalSymbol(s);
+      if (clean && !clean.startsWith('^')) universeSet.add(clean);
+    }
+    for (const list of Object.values(BASKETS)) {
+      for (const s of list) {
+        const clean = canonicalSymbol(s);
+        if (clean && !clean.startsWith('^')) universeSet.add(clean);
+      }
+    }
+    for (const k of Object.keys(snapshotCache)) {
+      const clean = canonicalSymbol(k);
+      if (clean && !clean.startsWith('^')) universeSet.add(clean);
+    }
+
+    const sectorSet = new Set<string>();
+    const allRows: Array<{ symbol: string; name: string; sector: string; capCategory: string | null; snap: any }> = [];
+
+    for (const sym of Array.from(universeSet).sort()) {
+      const snap = snapshotCache[sym] || snapshotCache[`${sym}.NS`] || null;
+      const sector = MANUAL_SECTOR_MAP[sym] || snap?.screener?.industry || 'General';
+      sectorSet.add(sector);
+      const name = snap?.quote?.longName || snap?.quote?.shortName || sym;
+      const capCategory = resolveCapCategory(snap?.quote?.marketCap);
+
+      if (queryFilter && !sym.includes(queryFilter) && !name.toUpperCase().includes(queryFilter)) continue;
+      if (sectorFilter && sectorFilter.toLowerCase() !== 'all' && sector.toLowerCase() !== sectorFilter.toLowerCase()) continue;
+      if (basketFilter && basketFilter.toLowerCase() !== 'all') {
+        const bf = basketFilter.toUpperCase();
+        if (['LARGE', 'MID', 'SMALL', 'MICRO'].includes(bf)) {
+          if (capCategory !== bf) continue;
+        } else {
+          const namedBasket = Object.entries(BASKETS).find(([bName]) => bName.toLowerCase() === basketFilter.toLowerCase());
+          if (!namedBasket || !namedBasket[1].includes(sym)) continue;
+        }
+      }
+      allRows.push({ symbol: sym, name, sector, capCategory, snap });
+    }
+
+    const total = allRows.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const slice = allRows.slice((safePage - 1) * limit, safePage * limit);
+
+    const items = await Promise.all(
+      slice.map(async ({ symbol, name, sector, capCategory, snap }) => {
+        if (!snap) {
+          return {
+            symbol,
+            name,
+            sector,
+            basket: capCategory,
+            score: null,
+            price: null,
+            risk: null,
+            lastUpdated: null,
+          };
+        }
+        const audit = await validateBatch9(symbol, snap, resolveSymbolBasket(symbol));
+        const price = snap.quotes?.[snap.quotes.length - 1]?.close ?? snap.quote?.regularMarketPrice ?? null;
+        const score = Math.round(audit.score || 0);
+        return {
+          symbol,
+          name,
+          sector,
+          basket: capCategory,
+          score,
+          price: price != null ? round2(Number(price)) : null,
+          risk: score >= 80 ? 'LOW' : score >= 70 ? 'MODERATE' : 'HIGH',
+          lastUpdated: snap.lastUpdated || null,
+        };
+      })
+    );
+
+    res.json({
+      items,
+      total,
+      page: safePage,
+      limit,
+      totalPages,
+      sectors: Array.from(sectorSet).sort(),
+      baskets: ['LARGE', 'MID', 'SMALL', 'MICRO'],
+    });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.get('/api/public/analysis/:symbol', async (req, res) => {
   try {
     const symbol = canonicalSymbol(req.params.symbol);
@@ -1211,13 +1569,7 @@ app.get('/api/public/analysis/:symbol', async (req, res) => {
     console.log(`[ANALYSIS-API] ${symbol} cache data: peRatio=${snap.screener?.peRatio}, roce=${snap.screener?.roce}, roe=${snap.screener?.returnOnEquity}, athSales=${snap.screener?.athSales}, lastUpdated=${snap.lastUpdated}`);
 
     // Determine correct basket for this symbol
-    let symbolBasket = 'Elite Basket';
-    for (const [basketName, symbols] of Object.entries(BASKETS)) {
-      if (symbols.includes(symbol)) {
-        symbolBasket = basketName;
-        break;
-      }
-    }
+    const symbolBasket = resolveSymbolBasket(symbol);
     console.log(`[ANALYSIS-API] ${symbol} belongs to basket: ${symbolBasket}`);
 
     const audit = await validateBatch9(symbol, snap, symbolBasket);
@@ -1238,13 +1590,8 @@ app.get('/api/public/analysis/:symbol', async (req, res) => {
     }
     const qualified = qualifiedResults;
 
-    const capCr = (snap.quote?.marketCap || 0) / 10000000;
-    // Owner rule (9-Nov-2026) — must mirror services/capBuckets.js:
-    // >= 1,00,000 Cr LARGE | >= 33,000 Cr MID | >= 15,000 Cr SMALL | < 15,000 Cr MICRO.
-    // Unknown market cap (ETF / index / data gap) is null, never a fake MICRO.
-    const basketType = capCr > 0
-      ? (capCr >= 100000 ? 'LARGE' : capCr >= 33000 ? 'MID' : capCr >= 15000 ? 'SMALL' : 'MICRO')
-      : null;
+    const capCategory = resolveCapCategory(snap.quote?.marketCap);
+    const basketType = capCategory;
 
     // Extract ABCD levels for the primary strategy
     const primaryStrat = qualified[0];
@@ -1299,8 +1646,18 @@ app.get('/api/public/analysis/:symbol', async (req, res) => {
     const displayPe = (rawPe > 70 && normPe > 0 && normPe < rawPe) ? normPe : rawPe;
 
     const currentMarketPrice = snap.quotes?.[snap.quotes.length - 1]?.close || 0;
+    const cleanSym = symbol.replace(/\.NS$/i, '');
+    const sector = MANUAL_SECTOR_MAP[cleanSym] || snap.screener?.industry || 'General';
+    const companyName = snap.quote?.longName || snap.quote?.shortName || cleanSym;
+    const fiveYearHistory = buildFiveYearHistory(snap, audit);
+    const shareholdingDelta = buildShareholdingDelta(snap, audit);
+    const ruleDiagnostic = buildRuleDiagnostic(cleanSym, audit);
+    const sectorPeers = await buildSectorPeers(cleanSym, sector, getMarketSnapshot());
+
     const response = {
       symbol,
+      companyName,
+      sector,
       price: Math.round(currentMarketPrice * 100) / 100,
       score: Math.round(audit.score),
       isPass: audit.isPass,
@@ -1308,18 +1665,25 @@ app.get('/api/public/analysis/:symbol', async (req, res) => {
       smartMoney: r2(audit.smartMoneyTotal || 0),
       upside: maxUpside,
       basket: basketType,
+      capCategory: basketType,
       risk: audit.score >= 80 ? 'LOW' : (audit.score >= 70 ? 'MODERATE' : 'HIGH'),
       abcd,
       lastUpdated,
+      lastUpdatedDate: lastUpdated ? toISODate(lastUpdated, '') : null,
       fresh: isFresh,
+      fiveYearHistory,
+      sectorPeers,
+      ruleDiagnostic,
+      shareholdingDelta,
+      auditEvidence: { components: ruleDiagnostic.pillars },
       // Public fundamentals preview (key metrics only)
       fundamentals: {
         peRatio: displayPe,
         peRatioRaw: rawPe,
         normalizedPe: normPe,
-        debtToEquity: snap.screener?.netDebtToEquity || (snap.quote?.debtToEquity ? snap.quote.debtToEquity / 100 : 0),
-        roce: formatPercentage(snap.screener?.roce || 0),
-        returnOnEquity: formatPercentage(snap.screener?.returnOnEquity || snap.quote?.roe || 0),
+        debtToEquity: round2(audit?.metrics?.debtToEquity ?? snap.screener?.netDebtToEquity ?? (snap.quote?.debtToEquity ? snap.quote.debtToEquity / 100 : 0)),
+        roce: round2(audit?.metrics?.roce ?? formatPercentage(snap.screener?.roce || 0)),
+        returnOnEquity: round2(audit?.metrics?.roe ?? formatPercentage(snap.screener?.returnOnEquity || snap.quote?.roe || 0)),
         marketCap: snap.quote?.marketCap || 0,
         athSales: snap.screener?.athSales || 0,
         athNetProfit: snap.screener?.athNetProfit || 0,

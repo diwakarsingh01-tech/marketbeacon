@@ -568,25 +568,44 @@ const DashboardPage: React.FC<DashboardPageProps> = ({ defaultTab = 'open' }) =>
         transition={{ duration: 0.3 }}
         className="flex items-center gap-3 md:gap-5 overflow-x-auto no-scrollbar py-1.5 -mx-4 md:-mx-0 px-4 md:px-0"
       >
-        <span className="text-[10px] font-bold text-[var(--text-tertiary)] uppercase tracking-wider shrink-0">INDICES</span>
-        {indices.length > 0 ? indices.slice(0, 4).map(idx => (
-          <div key={idx.name} className="flex items-center gap-2 shrink-0 bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-lg px-3 py-1.5 min-w-[140px]">
-            <span className="text-xs font-bold text-[var(--text-primary)]">{idx.name.replace(' ', '')}</span>
-            <span className="text-xs font-bold font-mono text-[var(--text-primary)]">{idx.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
-            <span className={`text-[10px] font-bold flex items-center gap-0.5 ${idx.change >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-              {idx.change >= 0 ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
-              {idx.change >= 0 ? '+' : ''}{idx.change.toFixed(2)}%
-            </span>
-          </div>
-        )) : (
+        <span className="text-[10px] font-bold text-[var(--text-tertiary)] uppercase tracking-wider shrink-0">MARKET</span>
+        {indices.length > 0 ? (
+          <>
+            {indices.filter(i => !i.name.includes('GOLD') && !i.name.includes('SILVER')).map(idx => (
+              <div key={idx.name} className="flex items-center gap-2 shrink-0 bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-lg px-3 py-1.5 min-w-[132px]">
+                <span className="text-[11px] font-bold text-[var(--text-primary)] whitespace-nowrap">{idx.name}</span>
+                <span className="text-xs font-bold font-mono text-[var(--text-primary)]">{idx.price != null ? idx.price.toLocaleString('en-IN', { maximumFractionDigits: 0 }) : '—'}</span>
+                {idx.change != null && (
+                  <span className={`text-[10px] font-bold flex items-center gap-0.5 ${idx.change >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                    {idx.change >= 0 ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
+                    {idx.change >= 0 ? '+' : ''}{idx.change.toFixed(2)}%
+                  </span>
+                )}
+              </div>
+            ))}
+            <span className="h-6 w-px bg-[var(--border-primary)] shrink-0" />
+            {indices.filter(i => i.name.includes('GOLD') || i.name.includes('SILVER')).map(idx => (
+              <div key={idx.name} className="flex items-center gap-2 shrink-0 bg-amber-500/5 border border-amber-500/20 rounded-lg px-3 py-1.5 min-w-[132px]">
+                <span className="text-[11px] font-bold text-amber-600 whitespace-nowrap">{idx.name.replace(' (INR)','')}</span>
+                <span className="text-xs font-bold font-mono text-[var(--text-primary)]">{idx.price != null ? `₹${idx.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}</span>
+                {idx.change != null && (
+                  <span className={`text-[10px] font-bold flex items-center gap-0.5 ${idx.change >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                    {idx.change >= 0 ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
+                    {idx.change >= 0 ? '+' : ''}{idx.change.toFixed(2)}%
+                  </span>
+                )}
+              </div>
+            ))}
+          </>
+        ) : (
           <div className="flex gap-3">
-            {[1,2,3].map(i => <div key={i} className="h-8 w-36 bg-[var(--bg-tertiary)] rounded-lg animate-pulse" />)}
+            {[1,2,3,4].map(i => <div key={i} className="h-8 w-36 bg-[var(--bg-tertiary)] rounded-lg animate-pulse" />)}
           </div>
         )}
         <div className="flex-1" />
-        <span className="text-[9px] text-[var(--text-muted)] font-medium shrink-0 opacity-50">
-          <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1 ${true ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-          {true ? 'Market Open' : 'Closed'} · NSE
+        <span className="text-[9px] text-[var(--text-muted)] font-medium shrink-0 opacity-50 hidden md:inline-flex items-center">
+          <span className="inline-block w-1.5 h-1.5 rounded-full mr-1 bg-emerald-500" />
+          INR · NSE/BSE
         </span>
       </motion.div>
 

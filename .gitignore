@@ -45,3 +45,19 @@ backend/alpha_40_results.json
 # Local workflow exports can contain provider credentials
 *_workflow_export.json
 *_workflow_modified.json
+
+# Security & Credentials Guardrails
+.env*
+!.env.example
+*.pem
+*.key
+*.cert
+*.p12
+*.pfx
+*.crt
+secrets/
+credentials/
+backtest_log*.txt
+*.db
+!backend/marketbeacon.db.example
+audit_reports/

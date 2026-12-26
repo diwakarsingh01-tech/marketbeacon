@@ -155,6 +155,15 @@ export function calculateBollingerBand(quotes: Quote[], length: number = 200, sd
     const lowerBand = sma - stdDev * sd;
     const upperBand = sma + stdDev * sd;
 
+    // Stale-signal reset: if the lower band has moved well below the original A entry,
+    // the old cycle is invalid. Reset so the next touch creates a fresh entry at the
+    // current lower band instead of reusing a stale entry price.
+    if (state !== 'NONE' && a_entry > 0 && lowerBand < a_entry * 0.95) {
+      state = 'NONE';
+      a_entry = 0; a_target = 0; a_date = '';
+      b_entry = 0; b_date = ''; c_entry = 0; c_date = ''; d_entry = 0; d_date = '';
+    }
+
     // Rule 1: Reset/Exit Cycle
     if (state !== 'NONE') {
       let currentActiveTarget = a_target;
@@ -268,6 +277,14 @@ export function calculate52WeekStrategy(quotes: Quote[]) {
     const dateVal = quotes[i].date;
     const dStr = (typeof dateVal === 'string' ? dateVal : (dateVal as Date).toISOString()).split('T')[0];
 
+    // Stale-signal reset: if the 52-week low has fallen well below the original A entry,
+    // the old cycle is invalid. Reset so a fresh A can trigger at the current low.
+    if (state !== 'SEEKING_RED' && a_entry > 0 && low52 < a_entry * 0.95) {
+      state = 'SEEKING_RED';
+      a_entry = 0; a_target = 0; a_date = '';
+      b_entry = 0; b_date = ''; c_entry = 0; c_date = ''; d_entry = 0; d_date = '';
+    }
+
     if (quotes[i].high >= high52 * 0.99 || (state !== 'SEEKING_RED' && quotes[i].high >= a_target)) state = 'SEEKING_RED';
     if (state === 'SEEKING_RED' && quotes[i].low <= low52 * 1.01) {
       state = 'A_ACTIVE'; a_entry = Math.round(low52); a_target = Math.round(high52);
@@ -275,7 +292,7 @@ export function calculate52WeekStrategy(quotes: Quote[]) {
       b_entry = Math.round(a_entry * 0.90); c_entry = Math.round(b_entry * 0.90); d_entry = Math.round(c_entry * 0.90);
       b_date = ''; c_date = ''; d_date = '';
     } else if (state === 'A_ACTIVE' && quotes[i].low <= b_entry * 1.01) { state = 'B_ACTIVE'; b_date = dStr; }
-    else if (state === 'B_ACTIVE' && quotes[i].high >= a_entry) state = 'A_ACTIVE';
+    else if (state === 'B_ACTIVE' && quotes[i].high >= a_entry) state = 'SEEKING_RED';
     else if (state === 'B_ACTIVE' && quotes[i].low <= c_entry * 1.01) { state = 'C_ACTIVE'; c_date = dStr; }
     else if (state === 'C_ACTIVE' && quotes[i].high >= b_entry) state = 'B_ACTIVE';
     else if (state === 'C_ACTIVE' && quotes[i].low <= d_entry * 1.01) { state = 'D_ACTIVE'; d_date = dStr; }

@@ -26,12 +26,9 @@ if [ ! -f "package.json" ]; then echo "Run from project root"; exit 1; fi
 if [ ! -d "backend" ]; then echo "backend/ not found"; exit 1; fi
 if [ ! -f "$KEY" ]; then echo "SSH key $KEY not found"; exit 1; fi
 
-# Skip build - use existing working dist folders
-echo "=== Using existing backend dist (already built) ==="
-if [ ! -d "backend/dist" ]; then echo "backend/dist not found"; exit 1; fi
-
-echo "=== Using existing frontend dist (already built) ==="
-if [ ! -d "dist" ]; then echo "dist not found"; exit 1; fi
+echo "=== Using existing backend dist & frontend dist ==="
+if [ ! -d "backend/dist" ]; then echo "backend/dist not found (run: npm --prefix backend run build)"; exit 1; fi
+if [ ! -d "dist" ]; then echo "dist not found (run: npm run build:prerender)"; exit 1; fi
 
 echo "=== Packaging ==="
 tar czf /tmp/mb-be-"$TIMESTAMP".tar.gz -C backend/dist .
@@ -42,14 +39,20 @@ ssh -i "$KEY" -o StrictHostKeyChecking=no "$HOST" "
   mkdir -p /tmp/mb-deploy-${TIMESTAMP}
   sudo mkdir -p /opt/marketbeacon-backend/backups /var/www/marketbeacon/frontend/backups
 "
-scp -i "$KEY" -o StrictHostKeyChecking=no /tmp/mb-be-"$TIMESTAMP".tar.gz /tmp/mb-fe-"$TIMESTAMP".tar.gz "$HOST:/tmp/mb-deploy-${TIMESTAMP}/"
+scp -i "$KEY" -o StrictHostKeyChecking=no \
+  /tmp/mb-be-"$TIMESTAMP".tar.gz \
+  /tmp/mb-fe-"$TIMESTAMP".tar.gz \
+  "$HOST:/tmp/mb-deploy-${TIMESTAMP}/"
 
 ssh -i "$KEY" -o StrictHostKeyChecking=no "$HOST" "
   set -e
   echo '=== Rolling backup ==='
   if [ -d /opt/marketbeacon-backend/current ]; then
-    # Runtime data lives outside the release and must not be duplicated in every backup.
-    sudo rsync -a --exclude market_snapshot.json --exclude alpha_40_results.json /opt/marketbeacon-backend/current/ /opt/marketbeacon-backend/backups/backup-${TIMESTAMP}/
+    sudo rsync -a \
+      --exclude market_snapshot.json \
+      --exclude alpha_40_results.json \
+      --exclude marketbeacon.db \
+      /opt/marketbeacon-backend/current/ /opt/marketbeacon-backend/backups/backup-${TIMESTAMP}/
     echo 'Backend backup saved'
   fi
   if [ -d /var/www/marketbeacon/frontend/current ]; then
@@ -63,6 +66,22 @@ ssh -i "$KEY" -o StrictHostKeyChecking=no "$HOST" "
   sudo tar xzf /tmp/mb-deploy-${TIMESTAMP}/mb-be-${TIMESTAMP}.tar.gz -C /opt/marketbeacon-backend/staging/
   sudo tar xzf /tmp/mb-deploy-${TIMESTAMP}/mb-fe-${TIMESTAMP}.tar.gz -C /var/www/marketbeacon/frontend/staging/
 
+  # Preserve runtime state files from current/base before atomic swap
+  for f in market_snapshot.json alpha_40_results.json marketbeacon.db .env; do
+    if [ -f "/opt/marketbeacon-backend/current/\$f" ]; then
+      sudo cp -a "/opt/marketbeacon-backend/current/\$f" "/opt/marketbeacon-backend/staging/\$f"
+    elif [ -f "/opt/marketbeacon-backend/\$f" ]; then
+      sudo cp -a "/opt/marketbeacon-backend/\$f" "/opt/marketbeacon-backend/staging/\$f"
+    fi
+  done
+
+  # Preserve live-only generated SEO pages if staging did not include them
+  for d in analysis blog; do
+    if [ ! -d "/var/www/marketbeacon/frontend/staging/\$d" ] && [ -d "/var/www/marketbeacon/frontend/dist/\$d" ]; then
+      sudo cp -a "/var/www/marketbeacon/frontend/dist/\$d" "/var/www/marketbeacon/frontend/staging/\$d"
+    fi
+  done
+
   echo '=== Atomic swap ==='
   sudo rm -rf /opt/marketbeacon-backend/previous /var/www/marketbeacon/frontend/previous
   if [ -d /opt/marketbeacon-backend/current ]; then sudo mv /opt/marketbeacon-backend/current /opt/marketbeacon-backend/previous; fi
@@ -70,49 +89,22 @@ ssh -i "$KEY" -o StrictHostKeyChecking=no "$HOST" "
   sudo mv /opt/marketbeacon-backend/staging /opt/marketbeacon-backend/current
   sudo mv /var/www/marketbeacon/frontend/staging /var/www/marketbeacon/frontend/current
   rm -rf /tmp/mb-deploy-${TIMESTAMP}
-  echo 'Staging ready, restarting services...'
-  # Sync frontend current -> dist (nginx serves from /var/www/marketbeacon/frontend/dist)
+
   echo '=== Syncing frontend current -> dist ==='
   sudo rm -rf /var/www/marketbeacon/frontend/dist
   sudo cp -a /var/www/marketbeacon/frontend/current /var/www/marketbeacon/frontend/dist
   sudo chown -R www-data:www-data /var/www/marketbeacon/frontend/dist
   sudo chown -R diwakar:diwakar /opt/marketbeacon-backend/current 2>/dev/null || true
 
-  # Sync backend current -> dist (Docker container mounts from dist)
-  echo '=== Syncing backend current -> dist ==='
-  # Preserve cache files that are mounted separately by Docker
-  if [ -f /opt/marketbeacon-backend/market_snapshot.json ]; then
-    sudo cp /opt/marketbeacon-backend/market_snapshot.json /tmp/mb-snapshot-backup.json
-  fi
-  if [ -f /opt/marketbeacon-backend/alpha_40_results.json ]; then
-    sudo cp /opt/marketbeacon-backend/alpha_40_results.json /tmp/mb-alpha40-backup.json
-  fi
-  sudo rm -rf /opt/marketbeacon-backend/dist
-  sudo cp -a /opt/marketbeacon-backend/current /opt/marketbeacon-backend/dist
-  # Restore cached files after dist sync
-  if [ -f /tmp/mb-snapshot-backup.json ]; then
-    sudo mv /tmp/mb-snapshot-backup.json /opt/marketbeacon-backend/market_snapshot.json
-    sudo cp /opt/marketbeacon-backend/market_snapshot.json /opt/marketbeacon-backend/current/market_snapshot.json
-    echo 'Market snapshot file preserved (base + current/)'
-  fi
-  if [ -f /tmp/mb-alpha40-backup.json ]; then
-    sudo mv /tmp/mb-alpha40-backup.json /opt/marketbeacon-backend/alpha_40_results.json
-    sudo cp /opt/marketbeacon-backend/alpha_40_results.json /opt/marketbeacon-backend/current/alpha_40_results.json
-    echo 'Alpha-40 results file preserved (base + current/)'
-  fi
-
-  echo '=== Fixing file permissions ==='
-  sudo chown -R diwakar:diwakar /opt/marketbeacon-backend/dist
-  sudo chown -R diwakar:diwakar /opt/marketbeacon-backend/current
-  sudo chown -R diwakar:diwakar /opt/marketbeacon-backend/market_snapshot.json 2>/dev/null || true
-  sudo chown -R diwakar:diwakar /opt/marketbeacon-backend/alpha_40_results.json 2>/dev/null || true
-
-  echo '=== Restarting backend service ==='
+  echo '=== Reloading PM2 marketbeacon-backend (port 3001) ==='
   PM2_APP_NAME=\$(pm2 jlist | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const apps=JSON.parse(s);const app=apps.find(a=>a.name==='marketbeacon-backend')||apps.find(a=>a.name==='index');if(app)process.stdout.write(app.name)})")
-  if [ -z "\$PM2_APP_NAME" ]; then echo 'No MarketBeacon PM2 process found'; exit 1; fi
-  pm2 restart "\$PM2_APP_NAME" --max-memory-restart 1400M --update-env
-  docker restart mb-backend 2>/dev/null || true
-  echo 'Services restarted'
+  if [ -z "\$PM2_APP_NAME" ]; then
+    pm2 start /opt/marketbeacon-backend/current/index.js --name marketbeacon-backend --max-memory-restart 1400M --update-env
+  else
+    pm2 reload "\$PM2_APP_NAME" --update-env || pm2 restart "\$PM2_APP_NAME" --max-memory-restart 1400M --update-env
+  fi
+  pm2 save
+  echo 'PM2 marketbeacon-backend restarted'
 "
 
 echo "=== Post-deploy health check ==="
@@ -128,10 +120,9 @@ if [ "$HEALTH_HTTP" != "200" ]; then
       echo 'Backend rolled back'
     fi
     if [ -d /var/www/marketbeacon/frontend/previous ]; then
-      sudo rm -rf /var/www/marketbeacon/dist
-      sudo mkdir -p /var/www/marketbeacon/dist
-      sudo cp -a /var/www/marketbeacon/frontend/previous/* /var/www/marketbeacon/dist/
-      sudo chown -R www-data:www-data /var/www/marketbeacon/dist
+      sudo rm -rf /var/www/marketbeacon/frontend/dist
+      sudo cp -a /var/www/marketbeacon/frontend/previous /var/www/marketbeacon/frontend/dist
+      sudo chown -R www-data:www-data /var/www/marketbeacon/frontend/dist
       echo 'Frontend rolled back'
     fi
     PM2_APP_NAME=\$(pm2 jlist | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const apps=JSON.parse(s);const app=apps.find(a=>a.name==='marketbeacon-backend')||apps.find(a=>a.name==='index');if(app)process.stdout.write(app.name)})")
@@ -141,7 +132,6 @@ if [ "$HEALTH_HTTP" != "200" ]; then
   exit 1
 fi
 
-echo "=== Post-deploy health check ==="
 sleep 3
 HEALTH=$(curl -s -o /dev/null -w '%{http_code}' https://marketbeaconpro.com/)
 if [ "$HEALTH" != "200" ]; then

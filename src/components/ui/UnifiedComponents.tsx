@@ -19,16 +19,17 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
     };
 
     const baseStyles: React.CSSProperties = {
-      backgroundColor: '#ffffff',
+      backgroundColor: 'var(--card)',
+      color: 'var(--foreground)',
       borderRadius: '1rem',
       padding: getPadding(padding),
       transition: 'all 0.2s ease',
-      border: '1px solid #e2e8f0',
+      border: '1px solid var(--border)',
     };
 
     if (variant === 'glass') {
       Object.assign(baseStyles, {
-        backgroundColor: 'rgba(255, 255, 255, 0.8)',
+        backgroundColor: 'var(--card)',
         backdropFilter: 'blur(8px)',
       });
     }
@@ -41,7 +42,7 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
     const hoverStyles: React.CSSProperties = (variant === 'interactive' || hover) ? {
       transform: 'translateY(-2px)',
       boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
-      borderColor: '#cbd5e1',
+      borderColor: 'var(--border-secondary)',
     } : {};
 
     return (
@@ -84,30 +85,28 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
     const variantStyles = {
       primary: {
-        backgroundColor: '#00d09c',
-        color: '#ffffff',
-        boxShadow: '0 10px 25px -5px rgb(0 208 156 / 0.2), 0 4px 6px -4px rgb(0 208 156 / 0.1)',
+        backgroundColor: 'var(--primary)',
+        color: 'var(--primary-foreground)',
         border: 'none',
       },
       secondary: {
-        backgroundColor: '#f1f5f9',
-        color: '#0f172a',
-        border: '1px solid #cbd5e1',
+        backgroundColor: 'var(--secondary)',
+        color: 'var(--foreground)',
+        border: '1px solid var(--border)',
       },
       ghost: {
         backgroundColor: 'transparent',
-        color: '#64748b',
+        color: 'var(--muted-foreground)',
         border: 'none',
       },
       danger: {
-        backgroundColor: '#ef4444',
+        backgroundColor: 'var(--error)',
         color: '#ffffff',
-        boxShadow: '0 10px 25px -5px rgb(239 68 68 / 0.2), 0 4px 6px -4px rgb(239 68 68 / 0.1)',
         border: 'none',
       },
       link: {
         backgroundColor: 'transparent',
-        color: '#00d09c',
+        color: 'var(--primary)',
         textDecoration: 'underline',
         border: 'none',
         padding: '0.25rem 0.5rem',
@@ -169,45 +168,45 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
   ({ variant = 'default', size = 'md', className = '', children, style, ...props }, ref) => {
     const sizeStyles = {
-      sm: { padding: '0.125rem 0.5rem', fontSize: '0.625rem' },
+      sm: { padding: '0.2rem 0.55rem', fontSize: '0.75rem' },
       md: { padding: '0.25rem 0.75rem', fontSize: '0.75rem' },
     };
 
     const variantStyles = {
       default: {
-        backgroundColor: '#f1f5f9',
-        color: '#64748b',
-        border: '1px solid #e2e8f0',
+        backgroundColor: 'var(--secondary)',
+        color: 'var(--muted-foreground)',
+        border: '1px solid var(--border)',
       },
       success: {
-        backgroundColor: '#00d09c1a',
-        color: '#00d09c',
+        backgroundColor: 'color-mix(in srgb, var(--success) 12%, transparent)',
+        color: 'var(--success)',
         border: 'none',
       },
       warning: {
-        backgroundColor: '#f59e0b1a',
-        color: '#f59e0b',
+        backgroundColor: 'color-mix(in srgb, var(--warning) 12%, transparent)',
+        color: 'var(--warning)',
         border: 'none',
       },
       danger: {
-        backgroundColor: '#ef44441a',
-        color: '#ef4444',
+        backgroundColor: 'color-mix(in srgb, var(--error) 12%, transparent)',
+        color: 'var(--error)',
         border: 'none',
       },
       info: {
-        backgroundColor: '#3b82f61a',
-        color: '#3b82f6',
+        backgroundColor: 'color-mix(in srgb, var(--info) 12%, transparent)',
+        color: 'var(--info)',
         border: 'none',
       },
       outline: {
         backgroundColor: 'transparent',
-        color: '#64748b',
-        border: '1px solid #cbd5e1',
+        color: 'var(--muted-foreground)',
+        border: '1px solid var(--border-secondary)',
       },
       brand: {
-        backgroundColor: '#00d09c1a',
-        color: '#00d09c',
-        border: '1px solid #00d09c33',
+        backgroundColor: 'color-mix(in srgb, var(--primary) 12%, transparent)',
+        color: 'var(--primary)',
+        border: '1px solid color-mix(in srgb, var(--primary) 28%, transparent)',
       },
     };
 
@@ -276,11 +275,11 @@ const TableHeader = forwardRef<HTMLTableHeaderCellElement, TableHeaderProps>(
           padding: '0.75rem 1rem',
           fontSize: '0.75rem',
           fontWeight: 700,
-          color: '#64748b',
+          color: 'var(--muted-foreground)',
           textTransform: 'uppercase',
           letterSpacing: '0.05em',
-          borderBottom: '1px solid #e2e8f0',
-          backgroundColor: '#f1f5f9',
+          borderBottom: '1px solid var(--border)',
+          backgroundColor: 'var(--secondary)',
           cursor: sortable ? 'pointer' : 'default',
           userSelect: 'none',
           ...style,
@@ -315,11 +314,11 @@ export interface TableCellProps extends React.TdHTMLAttributes<HTMLTableCellElem
 const TableCell = forwardRef<HTMLTableCellElement, TableCellProps>(
   ({ variant = 'default', align = 'left', children, className = '', style, ...props }, ref) => {
     const variantStyles = {
-      default: { color: '#0f172a', fontWeight: 500 },
-      positive: { color: '#00d09c', fontWeight: 700 },
-      negative: { color: '#ef4444', fontWeight: 700 },
-      highlight: { backgroundColor: '#fef3c7', color: '#92400e', fontWeight: 600 },
-      mono: { fontFamily: 'JetBrains Mono, monospace', fontSize: '0.875rem' },
+      default: { color: 'var(--foreground)', fontWeight: 500 },
+      positive: { color: 'var(--success)', fontWeight: 700 },
+      negative: { color: 'var(--error)', fontWeight: 700 },
+      highlight: { backgroundColor: 'color-mix(in srgb, var(--warning) 16%, transparent)', color: 'var(--warning)', fontWeight: 600 },
+      mono: { fontFamily: 'var(--font-mono)', fontSize: '0.875rem' },
       center: { textAlign: 'center' as const },
       right: { textAlign: 'right' as const },
     };
@@ -328,8 +327,8 @@ const TableCell = forwardRef<HTMLTableCellElement, TableCellProps>(
       padding: '0.75rem 1rem',
       fontSize: '0.875rem',
       fontWeight: 500,
-      color: '#0f172a',
-      borderBottom: '1px solid #e2e8f0',
+      color: 'var(--foreground)',
+      borderBottom: '1px solid var(--border)',
       textAlign: align as React.CSSProperties['textAlign'],
     };
 

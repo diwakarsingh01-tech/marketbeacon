@@ -7,82 +7,29 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <meta name="theme-color" content="#0A1628" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta property="og:locale" content="en_IN" />
     <meta name="google-site-verification" content="gGhGB815jPLjU16YmzBVt0QuoaFHf51ymK9q3-kUsXw" />
+    <meta name="mb-ga-id" content="%VITE_GA_ID%" />
     <!-- Fallback SEO tags (for crawlers that don't execute JS) -->
-    <title>MarketBeacon Pro | India's Institutional Stock Research Tool</title>
-    <meta name="description" content="India's institutional stock research tool. Institutional Audit Scores, ABCD Tranche Logic & real-time screening. For educational purposes only." />
+    <title>MarketBeacon Pro | Rules-Based NSE Stock Research Tool</title>
+    <meta name="description" content="Rules-based Indian stock research software. 100-point fundamental audit scores, ABCD tranche levels, and transparent screening for educational research." />
     <link rel="canonical" href="https://marketbeaconpro.com/" />
-    <meta property="og:title" content="MarketBeacon Pro | India's Institutional Stock Research Tool" />
-    <meta property="og:description" content="India's institutional stock research tool. Institutional Audit Scores, ABCD Tranche Logic & real-time screening. For educational purposes only." />
+    <meta property="og:title" content="MarketBeacon Pro | Rules-Based NSE Stock Research Tool" />
+    <meta property="og:description" content="Rules-based Indian stock research software. 100-point fundamental audit scores, ABCD tranche levels, and transparent screening for educational research." />
     <meta property="og:image" content="https://marketbeaconpro.com/og-preview.png" />
     <meta property="og:url" content="https://marketbeaconpro.com/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="MarketBeacon Pro" />
-    <meta name="twitter:title" content="MarketBeacon Pro | India's Institutional Stock Research Tool" />
-    <meta name="twitter:description" content="India's institutional stock research tool. Institutional Audit Scores, ABCD Tranche Logic & real-time screening. For educational purposes only." />
+    <meta name="twitter:title" content="MarketBeacon Pro | Rules-Based NSE Stock Research Tool" />
+    <meta name="twitter:description" content="Rules-based Indian stock research software. 100-point fundamental audit scores, ABCD tranche levels, and transparent screening for educational research." />
     <meta name="twitter:image" content="https://marketbeaconpro.com/og-preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" media="print" onload="this.media='all'" />
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" /></noscript>
-    
-    <script>
-      (function() {
-        if ('serviceWorker' in navigator) {
-          window.addEventListener('load', function() {
-            navigator.serviceWorker.register('/sw.js')
-              .then(function(reg) { console.log('Service Worker registered:', reg); })
-              .catch(function(err) { console.error('Service Worker registration failed:', err); });
-          });
-        }
-        localStorage.removeItem('mb_api_override');
-      })();
-    </script>
-    <!-- GA4: Set VITE_GA_ID in .env to enable -->
-    <script defer>
-      (function() {
-        var gaId = '%VITE_GA_ID%';
-        if (gaId && gaId !== '%VITE' + '_GA_ID%') {
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-          var s = document.createElement('script');
-          s.async = true;
-          s.src = 'https://www.googletagmanager.com/gtag/js?id=' + gaId;
-          document.head.appendChild(s);
-          gtag('config', gaId, { anonymize_ip: true });
-        }
-      })();
-    </script>
-    <!-- Search Console verified via hardcoded meta tag above -->
-    <!-- Meta Pixel: Set VITE_META_PIXEL_ID in .env to enable -->
-    <script defer>
-      (function() {
-        var pixelId = '%VITE_META_PIXEL_ID%';
-        if (pixelId && pixelId !== '%VITE' + '_META_PIXEL_ID%') {
-          !function(f,b,e,v,n,t,s)
-          {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-          n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-          if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-          n.queue=[];t=b.createElement(e);t.async=!0;
-          t.src='https://connect.facebook.net/en_US/fbevents.js';
-          s=b.getElementsByTagName(e)[0];
-          s.parentNode.insertBefore(t,s)}(window, document,'script');
-          fbq('init', pixelId);
-          fbq('track', 'PageView');
-        }
-      })();
-    </script>
-    <!-- Google Identity Services for OAuth -->
+    <script src="/js/init.js"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body>

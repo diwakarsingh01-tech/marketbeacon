@@ -1,7 +1,7 @@
 # ============================================================
 # MARKET BEACON PRO - VPS CRONTAB (Copy to: crontab -e)
+# Backend runs via PM2 (marketbeacon-backend) on 127.0.0.1:3001
 # All times in UTC — Adjust for your VPS timezone if needed
-# Run these AFTER deploying with deploy-safe.sh
 # ============================================================
 
 # LOG DIRECTORY (create once: mkdir -p /var/log/marketbeacon)
@@ -9,35 +9,30 @@
 # DAILY JOBS (Mon-Fri = 1-5)
 
 # 1. DAILY SNAPSHOT REFRESH - 18:30 UTC (00:30 IST next day)
-# Refreshes market data for all tracked symbols
-30 18 * * 1-5 curl -sf http://localhost:3000/api/snapshot/refresh >> /var/log/marketbeacon/snapshot.log 2>&1
+30 18 * * 1-5 curl -sf http://127.0.0.1:3001/api/snapshot/refresh >> /var/log/marketbeacon/snapshot.log 2>&1
 
 # 2. PATTERN EXPIRATION - 19:30 UTC (01:30 IST next day)
-# Expires patterns older than 5 trading days
-30 19 * * 1-5 curl -sf http://localhost:3000/api/patterns/expire >> /var/log/marketbeacon/patterns.log 2>&1
+30 19 * * 1-5 curl -sf http://127.0.0.1:3001/api/patterns/expire >> /var/log/marketbeacon/patterns.log 2>&1
 
 # 3. ALPHA-40 RECALCULATION - 20:00 UTC (02:00 IST next day)
-0 20 * * 1-5 curl -sf http://localhost:3000/api/alpha40/recalc >> /var/log/marketbeacon/alpha40.log 2>&1
+0 20 * * 1-5 curl -sf http://127.0.0.1:3001/api/alpha40/recalc >> /var/log/marketbeacon/alpha40.log 2>&1
+
+# 4. STATIC SEO GENERATION & SYNC - 00:15 UTC & 09:45 UTC
+15 0 * * * sudo MB_SYNC=1 timeout 1200 /usr/bin/python3 /home/diwakar/mb_seo_gen.py >> /home/diwakar/mb_seo_sync.log 2>&1
+45 9 * * * /home/diwakar/mb_seo_sync.sh >> /home/diwakar/mb_seo_sync.log 2>&1
 
 # WEEKLY JOBS
 
-# 4. WEEKLY GROWTH BASKET REFRESH - Sunday 02:30 UTC (08:00 IST Monday)
-30 2 * * 0 curl -sf http://localhost:3000/api/growth-basket/refresh >> /var/log/marketbeacon/growthbasket.log 2>&1
+# 5. WEEKLY GROWTH BASKET REFRESH - Sunday 02:30 UTC (08:00 IST Monday)
+30 2 * * 0 curl -sf http://127.0.0.1:3001/api/growth-basket/refresh >> /var/log/marketbeacon/growthbasket.log 2>&1
 
 # FREQUENT JOBS
 
-# 5. HEALTH CHECK - Every 15 minutes (24/7)
-*/15 * * * * curl -sf http://localhost:3000/api/health >> /var/log/marketbeacon/health.log 2>&1
+# 6. PM2 HEALTH CHECK - Every 10 minutes (24/7)
+*/10 * * * * curl -sf http://127.0.0.1:3001/api/health > /dev/null || pm2 restart marketbeacon-backend >> /var/log/marketbeacon/health.log 2>&1
 
-# 6. SUBSCRIPTION EXPIRY CHECK - Every hour
-0 * * * * curl -sf http://localhost:3000/api/subscriptions/check >> /var/log/marketbeacon/subscriptions.log 2>&1
+# 7. SUBSCRIPTION EXPIRY CHECK - Every hour
+0 * * * * curl -sf http://127.0.0.1:3001/api/subscriptions/check >> /var/log/marketbeacon/subscriptions.log 2>&1
 
-# 7. DAILY AUDIT TRIGGER - 01:30 UTC (07:00 IST) - triggers internal auditScheduler
-30 1 * * 1-5 curl -sf http://localhost:3000/api/audit/run >> /var/log/marketbeacon/audit.log 2>&1
-
-# TO INSTALL:
-# 1. mkdir -p /var/log/marketbeacon
-# 2. crontab -e
-# 3. Paste above lines
-# 4. Save and exit
-# 5. Verify: crontab -l
+# 8. DAILY AUDIT TRIGGER - 01:30 UTC (07:00 IST)
+30 1 * * 1-5 curl -sf http://127.0.0.1:3001/api/audit/run >> /var/log/marketbeacon/audit.log 2>&1

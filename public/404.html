@@ -3,12 +3,90 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Page Not Found | MarketBeacon Pro</title>
-  <meta name="robots" content="noindex" />
-  <meta http-equiv="refresh" content="0;url=/" />
-  <link rel="canonical" href="https://marketbeaconpro.com/" />
+  <title>404 — Page Not Found | MarketBeacon Pro</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --card: #f8fafc;
+      --fg: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --primary: #047857;
+      --primary-fg: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --card: #0f172a;
+        --fg: #f8fafc;
+        --muted: #cbd5e1;
+        --border: #334155;
+        --primary: #34d399;
+        --primary-fg: #022c22;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      width: 100%;
+      max-width: 540px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      text-align: center;
+    }
+    .code {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--primary);
+      margin-bottom: 8px;
+    }
+    h1 { margin: 0 0 12px; font-size: 28px; line-height: 1.2; }
+    p { margin: 0 0 24px; color: var(--muted); font-size: 15px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 18px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    a.primary { background: var(--primary); color: var(--primary-fg); }
+    a.secondary { border: 1px solid var(--border); color: var(--fg); background: var(--bg); }
+    a:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+  </style>
 </head>
 <body>
-  <p>Redirecting to <a href="/">MarketBeacon Pro</a>.</p>
+  <main id="main-content">
+    <span class="code">HTTP 404</span>
+    <h1>Page not found</h1>
+    <p>The MarketBeacon Pro route you requested does not exist or has moved. Use one of the verified research entry points below.</p>
+    <div class="actions">
+      <a class="primary" href="/">Return Home</a>
+      <a class="secondary" href="/analysis/">Stock Directory</a>
+      <a class="secondary" href="/check">Stock Checker</a>
+      <a class="secondary" href="/blog/">Research Blog</a>
+    </div>
+  </main>
 </body>
 </html>

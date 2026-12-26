@@ -11,7 +11,7 @@ export function OrganizationSchema() {
     name: SITE_NAME,
     url: SITE_URL,
     logo: `${SITE_URL}/icons/icon-512.png`,
-    description: 'India\'s institutional stock research tool. Institutional Audit Scores, ABCD Tranche Logic & real-time screening.',
+    description: 'Rules-based Indian stock research software. Fundamental audit scores, ABCD tranche levels, and transparent screening for educational purposes.',
     foundingDate: '2025',
     contactPoint: {
       '@type': 'ContactPoint',
@@ -30,19 +30,16 @@ export function OrganizationSchema() {
   );
 }
 
-export function WebApplicationSchema() {
+export function WebSiteSchema() {
   const schema = {
     '@context': 'https://schema.org',
-    '@type': 'WebApplication',
+    '@type': 'WebSite',
     name: SITE_NAME,
-    url: SITE_URL,
-    applicationCategory: 'FinanceApplication',
-    operatingSystem: 'Web',
-    description: 'Institutional-grade stock screening, audit scores, and ABCD Tranche analysis for Indian equity markets.',
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'INR',
+    url: `${SITE_URL}/`,
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: `${SITE_URL}/analysis/{search_term_string}/`,
+      'query-input': 'required name=search_term_string',
     },
   };
 
@@ -51,6 +48,35 @@ export function WebApplicationSchema() {
       <script type="application/ld+json">{JSON.stringify(schema)}</script>
     </Helmet>
   );
+}
+
+export function SoftwareApplicationSchema() {
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: SITE_NAME,
+    url: `${SITE_URL}/`,
+    applicationCategory: 'FinanceApplication',
+    operatingSystem: 'Web',
+    description: 'Rules-based Indian stock screening, 100-point fundamental audit scores, and ABCD tranche analysis for educational research.',
+    offers: {
+      '@type': 'AggregateOffer',
+      lowPrice: '0',
+      highPrice: '199',
+      priceCurrency: 'INR',
+      offerCount: '3',
+    },
+  };
+
+  return (
+    <Helmet>
+      <script type="application/ld+json">{JSON.stringify(schema)}</script>
+    </Helmet>
+  );
+}
+
+export function WebApplicationSchema() {
+  return <SoftwareApplicationSchema />;
 }
 
 export function BreadcrumbSchema({ items }: { items: { label: string; href: string }[] }) {
@@ -72,32 +98,47 @@ export function BreadcrumbSchema({ items }: { items: { label: string; href: stri
   );
 }
 
+function toISODate(input?: string): string {
+  if (!input) return new Date().toISOString().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}/.test(input)) return input.slice(0, 10);
+  const parsed = new Date(input);
+  return Number.isNaN(parsed.getTime()) ? input : parsed.toISOString().slice(0, 10);
+}
+
 export function ArticleSchema({
   title,
   description,
   url,
   image,
   datePublished,
-  authorName = 'MarketBeacon Pro Research Team',
+  dateModified,
+  authorName = 'Diwakar Singh',
+  authorUrl = `${SITE_URL}/about#author-diwakar-singh`,
 }: {
   title: string;
   description: string;
   url: string;
   image?: string;
   datePublished: string;
+  dateModified?: string;
   authorName?: string;
+  authorUrl?: string;
 }) {
+  const isoPublished = toISODate(datePublished);
+  const isoModified = toISODate(dateModified || datePublished);
   const schema = {
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline: title,
     description,
     url: `${SITE_URL}${url}`,
-    image: image || `${SITE_URL}/og-preview.svg`,
-    datePublished,
+    image: image || `${SITE_URL}/og-preview.png`,
+    datePublished: isoPublished,
+    dateModified: isoModified,
     author: {
-      '@type': 'Organization',
+      '@type': 'Person',
       name: authorName,
+      url: authorUrl,
     },
     publisher: {
       '@type': 'Organization',

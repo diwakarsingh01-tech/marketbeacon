@@ -91,17 +91,17 @@ const DataFreshnessBadge: React.FC<DataFreshnessBadgeProps> = ({
   lastUpdated,
   dataType,
   showLabel = true,
-  size = 'xs',
+  size: _size = 'xs',
   className = '',
   isLive = false,
 }) => {
   // Live indicator (real-time data like price feed)
   if (isLive) {
     return (
-      <span className={`inline-flex items-center gap-1 ${size === 'xs' ? 'text-[9px]' : 'text-[10px]'} font-medium text-emerald-500 ${className}`}>
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+      <span className={`inline-flex items-center gap-1.5 text-xs font-medium text-[var(--success)] ${className}`}>
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)] animate-pulse" />
         <span>Live</span>
-        {dataType && <span className="text-[var(--text-muted)]">· {dataType}</span>}
+        {dataType && <span className="text-[var(--muted-foreground)]">· {dataType}</span>}
       </span>
     );
   }
@@ -109,8 +109,8 @@ const DataFreshnessBadge: React.FC<DataFreshnessBadgeProps> = ({
   // No timestamp available
   if (!lastUpdated) {
     return (
-      <span className={`inline-flex items-center gap-1 ${size === 'xs' ? 'text-[9px]' : 'text-[10px]'} font-medium text-[var(--text-muted)] ${className}`}>
-        <span className="h-1.5 w-1.5 rounded-full bg-[var(--text-muted)]" />
+      <span className={`inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)] ${className}`}>
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--muted-foreground)]" />
         <span>Not available</span>
       </span>
     );
@@ -118,18 +118,18 @@ const DataFreshnessBadge: React.FC<DataFreshnessBadgeProps> = ({
 
   const fresh = isFresh(lastUpdated);
   const stale = isStale(lastUpdated);
-  const dotColor = stale ? 'bg-red-500' : fresh ? 'bg-emerald-500' : 'bg-amber-500';
+  const dotColor = stale ? 'bg-[var(--error)]' : fresh ? 'bg-[var(--success)]' : 'bg-[var(--warning)]';
   const label = stale ? 'Stale' : fresh ? 'Fresh' : 'Aging';
-  const textColor = stale ? 'text-red-400' : fresh ? 'text-emerald-500' : 'text-amber-400';
+  const textColor = stale ? 'text-[var(--error)]' : fresh ? 'text-[var(--success)]' : 'text-[var(--warning)]';
 
   return (
-    <span className={`inline-flex items-center gap-1 ${size === 'xs' ? 'text-[9px]' : 'text-[10px]'} font-medium ${textColor} ${className}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${dotColor} ${fresh ? '' : ''}`} />
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${textColor} ${className}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
       {showLabel ? (
         <>
           <span>{label}</span>
-          <span className="text-[var(--text-muted)]">· {relativeTimestamp(lastUpdated)}</span>
-          {dataType && <span className="text-[var(--text-muted)]">· {dataType}</span>}
+          <span className="text-[var(--muted-foreground)]">· {relativeTimestamp(lastUpdated)}</span>
+          {dataType && <span className="text-[var(--muted-foreground)]">· {dataType}</span>}
         </>
       ) : (
         <span>{relativeTimestamp(lastUpdated)}</span>

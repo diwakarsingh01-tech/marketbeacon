@@ -69,7 +69,7 @@ export const FUNDA_INFO_MAP: Record<string, FundaInfoEntry> = {
   salesAth: {
     label: 'Sales vs All-Time High',
     what: 'Compares current trailing 12-month (TTM) sales revenue to the highest ever annual sales.',
-    why: 'For the 67% multibagger strategy, current sales must be at or near ATH (within ±5%). This ensures the company\'s core business is healthy despite the stock price fall.',
+    why: 'For the Deep Recovery (67%) strategy, current sales must be at or near ATH (within ±5%). This ensures the company\'s core business is healthy despite the stock price fall.',
     how: 'Sales ATH % = (TTM Sales / Historical Highest Annual Sales) × 100. Uses quarterly revenue data summed over trailing 12 months.'
   },
   profitAth: {

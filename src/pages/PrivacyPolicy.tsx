@@ -1,8 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck, ArrowLeft } from 'lucide-react';
-import BrandLogo from '../components/brand/BrandLogo';
+import { ShieldCheck } from 'lucide-react';
 import SEO from '../components/SEO';
+import {
+  COMPANY_LEGAL_NAME,
+  GRIEVANCE_OFFICER,
+  PAYMENT_PROCESSOR,
+  SUPPORT_EMAIL,
+  WHATSAPP_DISPLAY,
+} from '../lib/constants';
 
 const PrivacyPolicyPage: React.FC = () => {
   React.useEffect(() => {
@@ -11,104 +17,124 @@ const PrivacyPolicyPage: React.FC = () => {
 
   const sections = [
     {
+      id: 'collect',
       title: '1. Information We Collect',
-      body: `When you register for MarketBeacon Pro, we collect:\n\n• Email address and name (for account creation)\n• Usage data (pages visited, features used) via analytics\n• Device information (browser type, OS) for performance optimization\n• Payment reference (UTR/transaction ID — we do NOT store card details)\n\nWe do NOT collect: Aadhaar, PAN, bank account numbers, or any sensitive financial identifiers.`,
+      body: `When you register for MarketBeacon Pro, we collect:\n\n• Email address and name (for account creation)\n• Usage data (pages visited, features used) only where analytics consent is enabled\n• Device information (browser type, OS) for performance and compatibility\n• Payment reference (Razorpay order/payment ID or 12-digit UPI UTR — we do NOT store card or bank credentials)\n\nWe do NOT collect Aadhaar, PAN, demat credentials, or bank account numbers.`,
     },
     {
+      id: 'use',
       title: '2. How We Use Your Information',
-      body: `Your information is used exclusively to:\n\n• Provide and operate the MarketBeacon Pro platform\n• Send transactional emails (account activation, license confirmation)\n• Analyze platform usage to improve features\n• Respond to support queries\n\nWe do NOT sell, rent, or share your personal information with third parties for marketing purposes.`,
+      body: `Your information is used exclusively to:\n\n• Provide and operate the MarketBeacon Pro platform\n• Send transactional emails (account verification, license activation, refund confirmations)\n• Respond to support and DPDP data-rights requests\n• Maintain platform security and prevent abuse\n\nWe do NOT sell, rent, or share your personal information with third parties for marketing purposes.`,
     },
     {
+      id: 'sebi',
       title: '3. SEBI Compliance Disclosure',
-      body: `MarketBeacon Pro is a quantitative research and mathematical modeling platform. We are NOT a SEBI-registered Investment Adviser (IA) or Research Analyst (RA).\n\nAll audit scores, strategy signals, ABCD zones, and screener results are pre-coded mathematical models based on publicly available market data. They are intended for educational and personal research purposes ONLY.\n\nNothing on this platform constitutes a personalized investment recommendation, buy/sell advisory, or portfolio management service. Users make their own investment decisions independently.`,
+      body: `MarketBeacon Pro is a quantitative research and rules-based modeling platform. We are NOT a SEBI-registered Investment Adviser (IA) or Research Analyst (RA).\n\nAll audit scores, strategy signals, ABCD zones, and screener results are pre-coded mathematical models based on publicly available market data for educational and personal research purposes ONLY.`,
     },
     {
+      id: 'security',
       title: '4. Data Storage & Security',
-      body: `All user data is stored on secure servers with AES-256 encryption at rest and TLS 1.3 in transit.\n\nWe implement industry-standard security practices including:\n• Encrypted password storage (bcrypt hashing)\n• JWT-based session authentication with expiry\n• Regular security audits\n\nDespite these measures, no internet transmission is 100% secure. We encourage strong, unique passwords.`,
+      body: `All user data is stored on hardened servers with TLS encryption in transit.\n\nWe implement industry-standard security practices including:\n• Encrypted password storage (bcrypt hashing)\n• Session authentication with expiry\n• Strict role-based access controls`,
     },
     {
-      title: '5. Cookies & Analytics',
-      body: `We use minimal cookies for:\n• Authentication session management (essential)\n• Google Analytics 4 (anonymous usage tracking — no PII)\n\nYou can disable cookies in your browser settings, though this may affect platform functionality. We do not use advertising or tracking cookies from third-party ad networks.`,
+      id: 'cookies',
+      title: '5. Cookies & Consent-Gated Analytics',
+      body: `We use essential browser storage for authentication, theme preference, and service reliability.\n\nGoogle Analytics 4 is consent-gated and only loads when you opt in. We do not use advertising pixels or third-party ad-network trackers.`,
     },
     {
+      id: 'retention',
       title: '6. Data Retention',
-      body: `Active account data is retained while your account is active.\n\nUpon account deletion:\n• Personal data is deleted within 30 days\n• Anonymized usage data may be retained for analytics\n\nYou may request data deletion at any time by contacting support@marketbeacon.pro.`,
+      body: `Active account data is retained while your account remains active.\n\nUpon verified deletion request:\n• Personal account data is deleted within 30 days (subject to statutory billing record retention under Indian tax law)\n\nYou may request data deletion at any time by contacting ${SUPPORT_EMAIL}.`,
     },
     {
-      title: '7. Third-Party Services',
-      body: `We use the following third-party services:\n• Google Analytics 4 — anonymous usage analytics\n• DiceBear API — avatar generation (no PII sent)\n• NSE/BSE data providers — live market data feeds\n\nEach third party has their own privacy policy. We recommend reviewing them independently.`,
+      id: 'third-party',
+      title: '7. Third-Party Services & Payment Processing',
+      body: `We use the following third-party service providers:\n• ${PAYMENT_PROCESSOR} — online UPI, card, and netbanking checkout processing (PCI-DSS compliant)\n• Google Identity Services — optional Google OAuth sign-in\n• Google Analytics 4 — consent-gated anonymous product analytics\n• Public exchange & corporate filing feeds — NSE/BSE market and financial data\n\nEach third-party provider governs its processing under its respective privacy policy.`,
     },
     {
-      title: '8. Your Rights',
-      body: `You have the right to:\n• Access your personal data\n• Correct inaccurate data\n• Request deletion of your data\n• Withdraw consent for analytics\n\nTo exercise these rights, email us at: support@marketbeacon.pro\n\nWe will respond within 7 business days.`,
+      id: 'rights',
+      title: '8. Your Rights Under India DPDP Act, 2023',
+      body: `As a Data Principal, you have the right to:\n• Obtain a summary of personal data processed and processing activities\n• Request correction, completion, or updating of inaccurate personal data\n• Request erasure of your personal data\n• Withdraw consent for optional analytics or communications\n• Nominate an individual to exercise rights on your behalf\n\nTo exercise these rights, write to ${SUPPORT_EMAIL}.`,
     },
     {
+      id: 'changes',
       title: '9. Changes to This Policy',
-      body: `We may update this Privacy Policy periodically. Material changes will be notified via email to registered users. Continued use of the platform after changes constitutes acceptance of the updated policy.\n\nLast updated: June 06, 2026`,
+      body: `We may update this Privacy Policy periodically. Material changes will be notified via email to registered users or prominently on this page.\n\nLast updated: 2026-06-06`,
     },
     {
-      title: '10. Contact Us',
-      body: `For privacy-related queries:\n\nEmail: support@marketbeacon.pro\nWhatsApp: +91-70566-33633\nAddress: MarketBeacon Technologies, India`,
+      id: 'grievance',
+      title: '10. DPDP Grievance Officer & Contact Details',
+      body: `For privacy queries, consent withdrawal, data deletion, or grievance redressal under the Digital Personal Data Protection Act, 2023:\n\nGrievance Officer: ${GRIEVANCE_OFFICER.name}\nDesignation: ${GRIEVANCE_OFFICER.designation}\nEmail: ${GRIEVANCE_OFFICER.email}\nWhatsApp: ${WHATSAPP_DISPLAY}\nPostal Address: ${GRIEVANCE_OFFICER.address}\nResponse SLA: ${GRIEVANCE_OFFICER.responseSla}`,
     },
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
-      <SEO title="Privacy Policy" description="MarketBeacon Pro privacy policy and terms of use for our stock research platform." url="/privacy-policy" />
-      {/* Nav */}
-      <nav className="border-b border-slate-800/60 px-6 md:px-10 py-5 flex items-center justify-between bg-slate-950/80 sticky top-0 z-50 backdrop-blur-md">
-        <Link to="/" className="hover:opacity-80 transition-opacity">
-          <BrandLogo variant="dark" size={28} />
-        </Link>
-        <Link to="/" className="inline-flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-[var(--text-primary)] uppercase tracking-wider transition-colors">
-          <ArrowLeft className="w-3 h-3" /> Back to Home
-        </Link>
-      </nav>
+    <div className="bg-[var(--background)] text-[var(--foreground)] py-12 sm:py-16 px-4 sm:px-6">
+      <SEO
+        title="Privacy Policy"
+        description="MarketBeacon Pro privacy policy, Razorpay payment disclosure, and DPDP Act 2023 Grievance Officer contact."
+        url="/privacy-policy"
+      />
 
-      {/* Header */}
-      <header className="py-16 px-6 md:px-10 max-w-[800px] mx-auto">
-        <div className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-500/10 border border-emerald-500/20 rounded-full mb-6">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          <span className="text-xs font-bold text-amber-400 uppercase tracking-[0.3em]">Educational Tool · Not Investment Advice</span>
-        </div>
-        <h1 className="text-4xl md:text-6xl font-black tracking-tighter text-[var(--text-primary)] mb-4">Privacy Policy</h1>
-        <p className="text-slate-500 text-sm">Effective Date: June 06, 2026 · MarketBeacon Technologies</p>
-        <p className="text-slate-500 text-sm mt-3 leading-relaxed max-w-xl">
-          We believe in full transparency. This policy explains exactly what data we collect, how we use it, and your rights — in plain language.
-        </p>
-      </header>
+      <div className="max-w-3xl mx-auto space-y-10">
+        <header className="space-y-4">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[var(--border)] bg-[var(--secondary)]">
+            <ShieldCheck className="h-4 w-4 text-[var(--primary)]" />
+            <span className="text-xs font-bold text-[var(--primary)] uppercase tracking-widest">
+              Educational Tool · DPDP Act 2023 Notice
+            </span>
+          </div>
+          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-[var(--foreground)]">
+            Privacy Policy
+          </h1>
+          <p className="text-sm text-[var(--muted-foreground)]">
+            Effective Date: 2026-06-06 · {COMPANY_LEGAL_NAME}
+          </p>
+          <p className="text-sm sm:text-base text-[var(--muted-foreground)] leading-relaxed max-w-2xl">
+            We believe in full transparency. This policy explains what data we collect, how payments and analytics work, and how to contact our DPDP Grievance Officer.
+          </p>
+        </header>
 
-      {/* Content */}
-      <main className="px-6 md:px-10 max-w-[800px] mx-auto pb-20">
-        <div className="space-y-10">
-          {sections.map((s, i) => (
-            <div key={i} className="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-[1.5rem] p-8">
-              <h2 className="text-base font-bold text-[var(--text-primary)] mb-4 tracking-tight">{s.title}</h2>
+        <div className="space-y-6">
+          {sections.map(section => (
+            <section
+              key={section.id}
+              id={section.id}
+              className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 sm:p-8 scroll-mt-24"
+            >
+              <h2 className="text-lg font-black text-[var(--foreground)] mb-4 tracking-tight">
+                {section.title}
+              </h2>
               <div className="space-y-2">
-                {s.body.split('\n').map((line, j) => (
-                  <p key={j} className={`text-sm leading-relaxed ${line.startsWith('•') ? 'text-[var(--text-secondary)] pl-4' : 'text-slate-500'}`}>
+                {section.body.split('\n').map((line, idx) => (
+                  <p
+                    key={idx}
+                    className={`text-sm leading-relaxed ${
+                      line.startsWith('•')
+                        ? 'text-[var(--foreground)] pl-4'
+                        : 'text-[var(--muted-foreground)]'
+                    }`}
+                  >
                     {line}
                   </p>
                 ))}
               </div>
-            </div>
+            </section>
           ))}
         </div>
 
-        {/* SEBI Disclaimer Box */}
-        <div className="mt-10 bg-amber-500/5 border border-amber-500/20 rounded-[1.5rem] p-8">
-          <h3 className="text-xs font-bold text-amber-400 uppercase tracking-[0.3em] mb-3">Important Regulatory Disclaimer</h3>
-          <p className="text-[var(--text-secondary)] text-sm leading-relaxed">
-            MarketBeacon Pro is a quantitative research tool. All information provided is for educational and informational purposes only. It does not constitute investment advice, solicitation, or recommendation. Investing in securities involves risk. Past performance is not indicative of future results. Always consult a SEBI-registered advisor before making investment decisions.
+        <aside className="rounded-2xl border border-[var(--border)] bg-[var(--secondary)] p-6 sm:p-8 space-y-3">
+          <h2 className="text-xs font-black text-[var(--warning)] uppercase tracking-widest">
+            Important Regulatory Disclaimer
+          </h2>
+          <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
+            MarketBeacon Pro is an educational stock research platform. Nothing on this site constitutes SEBI-registered investment advice, buy/sell recommendations, or portfolio management.{' '}
+            <Link to="/disclaimer" className="underline text-[var(--primary)] font-semibold">
+              Read full disclaimer
+            </Link>
+            .
           </p>
-        </div>
-      </main>
-
-      {/* Footer link */}
-      <div className="border-t border-slate-800 py-8 text-center">
-<Link to="/" className="text-xs font-bold text-slate-500 hover:text-blue-400 uppercase tracking-wider transition-colors">
-            ← Back to MarketBeacon Pro
-          </Link>
+        </aside>
       </div>
     </div>
   );

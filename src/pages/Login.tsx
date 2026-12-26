@@ -27,13 +27,22 @@ export default function LoginPage() {
   const googleContainer = useRef<HTMLDivElement>(null);
   const [googleWidth, setGoogleWidth] = useState(280);
   const requested = location.state?.from;
-  const destination = safeLoginDestination(requested?.pathname
-    ? requested.pathname + (requested.search || '') + (requested.hash || '')
-    : sessionStorage.getItem('mb_login_return_to') || '/app');
+  const searchParams = new URLSearchParams(location.search);
+  const queryReturn = searchParams.get('return');
+  const trialCode = (searchParams.get('trial') || '').trim().toUpperCase();
+  const requestedTier = (searchParams.get('tier') || '').trim().toLowerCase();
+  const destination = safeLoginDestination(
+    requested?.pathname
+      ? requested.pathname + (requested.search || '') + (requested.hash || '')
+      : queryReturn || sessionStorage.getItem('mb_login_return_to') || '/app',
+  );
 
   useEffect(() => {
     sessionStorage.setItem('mb_login_return_to', destination);
-  }, [destination]);
+    if (trialCode) {
+      sessionStorage.setItem('mb_pending_trial', trialCode);
+    }
+  }, [destination, trialCode]);
   useEffect(() => {
     if (user && !checkingSession) {
       sessionStorage.removeItem('mb_login_return_to');
@@ -84,6 +93,19 @@ export default function LoginPage() {
       <section className="login-card" aria-labelledby="login-title">
         <div className="login-mobile-brand"><BrandLogo variant="light" size={32}/><span>MarketBeacon <b>PRO</b></span></div>
         <div className="login-heading"><span className="login-eyebrow">WELCOME TO MARKETBEACON</span><h1 id="login-title">{mode === 'register' ? 'Create your account' : 'Welcome back'}</h1><p>{mode === 'register' ? 'Start with a free account. No payment details needed.' : 'Sign in to continue your research.'}</p></div>
+        {(trialCode || requestedTier || queryReturn) && (
+          <div className="mb-5 rounded-xl border border-emerald-700/25 bg-emerald-50 p-3.5 text-xs leading-5 text-emerald-950" role="status">
+            {trialCode ? (
+              <p>
+                <strong>7-Day Trial ({trialCode}):</strong> Sign in or create a free account to continue{destination !== '/app' ? ` to ${destination}` : ''} and activate code <strong>{trialCode}</strong> at the License Desk (no card required).
+              </p>
+            ) : (
+              <p>
+                <strong>Continuing to your research:</strong> After signing in, we will take you straight back to <strong>{destination}</strong>{requestedTier ? ` (${requestedTier.toUpperCase()} preview)` : ''}.
+              </p>
+            )}
+          </div>
+        )}
         <div className="login-tabs" aria-label="Account access">
           <button type="button" aria-pressed={mode === 'signin'} disabled={busy} onClick={() => { setMode('signin'); setError(''); }}>Sign in</button>
           <button type="button" aria-pressed={mode === 'register'} disabled={busy} onClick={() => { setMode('register'); setError(''); }}>Create account</button>

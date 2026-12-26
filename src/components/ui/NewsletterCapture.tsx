@@ -48,37 +48,39 @@ export const NewsletterCapture: React.FC<NewsletterCaptureProps> = ({
 
   if (submitted) {
     return (
-      <div className={`bg-emerald-50 border border-emerald-200 rounded-2xl p-6 text-center ${className}`}>
-        <CheckCircle className="w-10 h-10 text-emerald-500 mx-auto mb-3" />
-        <p className="text-emerald-700 font-semibold">You're on the list!</p>
-        <p className="text-emerald-600 text-sm mt-1">We'll send you institutional insights weekly.</p>
+      <div className={`bg-[var(--secondary)] border border-[var(--border)] rounded-2xl p-6 text-center ${className}`}>
+        <CheckCircle className="w-10 h-10 text-[var(--primary)] mx-auto mb-3" />
+        <p className="text-[var(--foreground)] font-semibold">You're on the list!</p>
+        <p className="text-[var(--muted-foreground)] text-sm mt-1">We'll send you weekly educational research updates.</p>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className={`bg-slate-50 border border-slate-200 rounded-2xl p-6 space-y-4 ${className}`}>
+    <form onSubmit={handleSubmit} className={`bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 space-y-4 ${className}`}>
       <div className="text-center space-y-1">
-        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Weekly Institutional Insights</p>
-        <h3 className="text-lg font-black text-slate-900">Get ABCD zones, audit scores & smart money moves in your inbox.</h3>
-        <p className="text-xs text-slate-500">No spam. Unsubscribe anytime. 2,000+ traders read this.</p>
+        <p className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider">Weekly Research Digest</p>
+        <h3 className="text-lg font-black text-[var(--foreground)]">Get ABCD levels, audit updates &amp; market notes in your inbox.</h3>
+        <p className="text-xs text-[var(--muted-foreground)]">Educational research updates only. No spam. Unsubscribe anytime.</p>
       </div>
       <div className="relative">
-        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
+        <label htmlFor={`newsletter-email-${segment}`} className="sr-only">Email address</label>
         <input
+          id={`newsletter-email-${segment}`}
           type="email"
           value={email}
           onChange={(e) => { setEmail(e.target.value); setError(''); }}
           placeholder="your@email.com"
           disabled={loading}
-          className="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-50"
+          className="w-full min-h-11 pl-10 pr-4 py-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm font-medium text-[var(--foreground)] placeholder:text-[var(--placeholder)] disabled:opacity-50"
           autoComplete="email"
         />
       </div>
       <button
         type="submit"
         disabled={loading || !email}
-        className="w-full py-3 bg-[#00d09c] hover:bg-[#00bda0] disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all active:scale-[0.98] flex items-center justify-center gap-2"
+        className="w-full min-h-11 py-3 bg-[var(--primary)] hover:bg-[var(--primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-[var(--primary-foreground)] rounded-xl text-xs font-bold uppercase tracking-wider transition-all active:scale-[0.98] flex items-center justify-center gap-2"
       >
         {loading ? (
           <>
@@ -90,12 +92,12 @@ export const NewsletterCapture: React.FC<NewsletterCaptureProps> = ({
         )}
       </button>
       {error && (
-        <p className="text-xs text-rose-500 font-medium text-center flex items-center justify-center gap-1">
-          <AlertCircle className="w-3 h-3" /> {error}
+        <p className="text-xs text-[var(--error)] font-medium text-center flex items-center justify-center gap-1" role="alert">
+          <AlertCircle className="w-3.5 h-3.5" /> {error}
         </p>
       )}
-      <p className="text-[10px] text-slate-400 text-center uppercase tracking-wider">
-        By subscribing you agree to our <a href="/privacy" className="underline hover:text-[#00d09c]">Privacy Policy</a>.
+      <p className="text-xs text-[var(--muted-foreground)] text-center">
+        By subscribing you agree to our <a href="/privacy-policy" className="underline hover:text-[var(--primary)]">Privacy Policy</a>.
       </p>
     </form>
   );

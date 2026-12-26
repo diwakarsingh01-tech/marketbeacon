@@ -277,11 +277,36 @@ export async function initDB() {
       key_takeaways TEXT DEFAULT '[]',
       related_slug TEXT,
       related_title TEXT,
+      author_name TEXT DEFAULT 'Diwakar Singh',
+      author_slug TEXT DEFAULT 'author-diwakar-singh',
+      image_url TEXT DEFAULT '/og-preview.png',
+      cluster TEXT DEFAULT 'General',
+      canonical_target TEXT,
       published INTEGER DEFAULT 1,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  try {
+    const blogCols = await tursoClient.execute('PRAGMA table_info(blog_posts)');
+    const blogColNames = blogCols.rows.map((r: any) => r[1] as string);
+    const blogMigrations: Array<[string, string]> = [
+      ['author_name', "ALTER TABLE blog_posts ADD COLUMN author_name TEXT DEFAULT 'Diwakar Singh'"],
+      ['author_slug', "ALTER TABLE blog_posts ADD COLUMN author_slug TEXT DEFAULT 'author-diwakar-singh'"],
+      ['image_url', "ALTER TABLE blog_posts ADD COLUMN image_url TEXT DEFAULT '/og-preview.png'"],
+      ['cluster', "ALTER TABLE blog_posts ADD COLUMN cluster TEXT DEFAULT 'General'"],
+      ['updated_at', 'ALTER TABLE blog_posts ADD COLUMN updated_at DATETIME'],
+      ['canonical_target', 'ALTER TABLE blog_posts ADD COLUMN canonical_target TEXT'],
+    ];
+    for (const [colName, sql] of blogMigrations) {
+      if (!blogColNames.includes(colName)) {
+        await tursoClient.execute(sql).catch(() => {});
+      }
+    }
+  } catch (e: any) {
+    console.warn('⚠️ Could not verify/migrate blog_posts columns:', e.message);
+  }
 
   await tursoClient.execute(`
     CREATE TABLE IF NOT EXISTS trades (
@@ -432,6 +457,8 @@ export async function initDB() {
   await tursoClient.execute(`CREATE INDEX IF NOT EXISTS idx_payment_transactions_user_id ON payment_transactions(user_id)`).catch(() => {});
   await tursoClient.execute(`CREATE INDEX IF NOT EXISTS idx_stock_snapshots_symbol ON stock_snapshots(symbol)`).catch(() => {});
   await tursoClient.execute(`CREATE INDEX IF NOT EXISTS idx_trades_status ON trades(status)`).catch(() => {});
+  await tursoClient.execute(`CREATE INDEX IF NOT EXISTS idx_blog_posts_cluster ON blog_posts(cluster)`).catch(() => {});
+  await tursoClient.execute(`CREATE INDEX IF NOT EXISTS idx_blog_posts_canonical_target ON blog_posts(canonical_target)`).catch(() => {});
   console.log('✅ SQLite/Turso Integration Active!');
 
   // ── Admin Audit Log table ──────────────────────────────────────────────

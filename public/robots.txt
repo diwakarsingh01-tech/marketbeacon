@@ -1,13 +1,19 @@
 User-agent: *
 Allow: /
-Allow: /blog
+
+# Public content (in sitemap.xml -- must stay crawlable)
 Allow: /blog/
 Allow: /analysis/
 Allow: /license-desk
-Allow: /login
-Allow: /pricing
+Allow: /check
+Allow: /guide
+Allow: /methodology
+Allow: /put-premium
+Allow: /charts
+Allow: /model-portfolio
+Allow: /llms.txt
 
-# Block authenticated/private routes
+# Private / authenticated app routes
 Disallow: /admin
 Disallow: /alpha-hub
 Disallow: /screener
@@ -17,8 +23,16 @@ Disallow: /trades
 Disallow: /profile
 Disallow: /stock/
 Disallow: /connect
-
-# Block old marketplace URL (301 redirected to /license-desk)
+Disallow: /login
+Disallow: /pin-login
+Disallow: /two-factor
 Disallow: /marketplace
 
-Sitemap: https://marketbeaconpro.com/api/sitemap.xml
+# JSON API
+Disallow: /api/
+
+# Internal rules-audit page
+Disallow: /audit
+Disallow: /audit/
+
+Sitemap: https://marketbeaconpro.com/sitemap.xml

@@ -10,7 +10,7 @@ interface SEOProps {
 }
 
 const SITE_NAME = 'MarketBeacon Pro';
-const DEFAULT_DESC = 'India\'s institutional stock research tool. Institutional Audit Scores, ABCD Tranche Logic & real-time screening. For educational purposes only.';
+const DEFAULT_DESC = 'Institutional-style Indian stock research software. 100-point fundamental audit scores, ABCD tranche levels, and rules-based screening for educational research.';
 const DEFAULT_IMAGE = 'https://marketbeaconpro.com/og-preview.png';
 const BASE_URL = 'https://marketbeaconpro.com';
 

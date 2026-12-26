@@ -1,118 +1,146 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Scale, ArrowLeft } from 'lucide-react';
-import BrandLogo from '../components/brand/BrandLogo';
+import { Scale } from 'lucide-react';
 import SEO from '../components/SEO';
+import {
+  COMPANY_LEGAL_NAME,
+  GRIEVANCE_OFFICER,
+  PAYMENT_PROCESSOR,
+  REFUND_WINDOW_HOURS,
+  SUPPORT_EMAIL,
+  TRIAL_CODE,
+  WHATSAPP_DISPLAY,
+} from '../lib/constants';
 
 const TermsOfServicePage: React.FC = () => {
-  React.useEffect(() => { window.scrollTo(0, 0); }, []);
+  React.useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   const sections = [
     {
       title: '1. Acceptance of Terms',
-      body: `By accessing or using MarketBeacon Pro ("the Platform"), you agree to be bound by these Terms of Service. If you do not agree, do not use the Platform.\n\nWe reserve the right to update these terms at any time. Continued use after changes constitutes acceptance.`
+      body: `By accessing or using MarketBeacon Pro ("the Platform"), operated by ${COMPANY_LEGAL_NAME}, you agree to be bound by these Terms of Service. If you do not agree, do not use the Platform.\n\nWe reserve the right to update these terms at any time. Continued use after changes constitutes acceptance.`,
     },
     {
       title: '2. Service Description',
-      body: `MarketBeacon Pro provides quantitative research tools, mathematical models, and ABCD Tranche analysis based on publicly available market data. The Platform is strictly an educational and informational research tool.\n\nWe explicitly and categorically do NOT provide:\n• Personalized investment advice\n• Buy/sell recommendations\n• Portfolio management services\n• SEBI-registered advisory services`
+      body: `MarketBeacon Pro provides quantitative research tools, rules-based fundamental audits, and ABCD Tranche reference levels based on publicly available market data. The Platform is strictly an educational and informational research tool.\n\nWe explicitly and categorically do NOT provide:\n• Personalized investment advice\n• Buy/sell recommendations or price targets\n• Portfolio management services\n• SEBI-registered advisory services`,
     },
     {
       title: '3. Eligibility',
-      body: `You must be at least 18 years old to use the Platform.\n\nBy registering, you represent that:\n• You are of legal age\n• All information provided is accurate\n• You are not a resident of jurisdictions where using the Platform is prohibited\n• You understand the risks of securities trading`
+      body: `You must be at least 18 years old to use the Platform.\n\nBy registering, you represent that:\n• You are of legal age\n• All information provided is accurate\n• You understand the risks of equity and derivatives markets`,
     },
     {
       title: '4. Account Registration & Security',
-      body: `You are responsible for maintaining the confidentiality of your account credentials. Notify us immediately at support@marketbeacon.pro of any unauthorized use.\n\nWe reserve the right to suspend or terminate accounts that:\n• Violate these terms\n• Engage in abusive or fraudulent activity\n• Attempt to reverse-engineer our algorithms\n• Use automated bots or scrapers without written permission`
+      body: `You are responsible for maintaining the confidentiality of your account credentials. Notify us immediately at ${SUPPORT_EMAIL} of any unauthorized use.\n\nWe reserve the right to suspend or terminate accounts that:\n• Violate these terms\n• Engage in abusive or fraudulent activity\n• Attempt to reverse-engineer or scrape the Platform without written permission`,
     },
     {
-      title: '5. Subscriptions & Payments',
-      body: `Paid plans are billed monthly or annually as selected. All fees are non-refundable except as required by applicable law.\n\nWe use third-party payment processors. We do not store credit card details.\n\nLicense tiers:\n• Free: Limited daily scans, basic scores\n• Pro: Unlimited scans, alerts, detailed analysis\n• Enterprise: API access, bulk data, priority support\n\nTrial periods: Terms apply at signup. Cancellation before trial end avoids charges.`
+      title: '5. Subscriptions, Payments & 48-Hour Refund Policy',
+      body: `Paid plans are billed monthly or annually in INR via ${PAYMENT_PROCESSOR} (UPI, cards, netbanking) or manual UPI + 12-digit UTR verification. We do not store card details.\n\nLicense tiers:\n• Free (₹0): 100-Point Audit Scores, Bollinger & Envelope basics, Portfolio Tracker & Trade Journal\n• Pro (₹99/month or ₹799/year): Everything in Free, plus ABCD Reference Ladder, 52-Week Scanner, SMA + BCD, and Cup with Handle\n• Alpha (₹199/month or ₹1,599/year): Everything in Pro, plus 67% Institutional Reset, Velocity 20%, and full FII/DII Alpha Hub baskets\n\n7-Day Trial & ${REFUND_WINDOW_HOURS}-Hour Refund Assurance:\n• Eligible accounts can test paid workspaces using trial code ${TRIAL_CODE}.\n• Trial-to-paid upgrades and first-time subscriptions qualify for a full refund within ${REFUND_WINDOW_HOURS} hours of charge by emailing ${SUPPORT_EMAIL} with your payment ID or UTR.\n• You may cancel future renewals at any time before the next billing cycle.`,
     },
     {
       title: '6. Intellectual Property',
-      body: `All content, algorithms, audit scores, ABCD Tranche logic, and platform code are the exclusive property of MarketBeacon Technologies.\n\nYou may not:\n• Copy, modify, or distribute platform content without permission\n• Use our data to train competing AI/ML models\n• Resell access to the Platform\n• Remove copyright or proprietary notices`
+      body: `All content, rules-based scoring models, ABCD Tranche logic, and platform code are the property of ${COMPANY_LEGAL_NAME}.\n\nYou may not copy, redistribute, train competing models on, or resell access to the Platform without written permission.`,
     },
     {
       title: '7. Prohibited Conduct',
-      body: `You agree NOT to:\n• Use the Platform for illegal purposes\n• Attempt to disrupt or overload our servers\n• Scrape or extract data beyond normal usage\n• Impersonate others or provide false information\n• Use the Platform in violation of SEBI or local securities laws\n• Share account access across multiple users (each user requires their own license)`
+      body: `You agree NOT to:\n• Use the Platform for illegal purposes\n• Attempt to disrupt or overload our servers\n• Scrape or bulk-extract data beyond normal usage\n• Impersonate others or share single-user accounts across multiple individuals`,
     },
     {
       title: '8. Disclaimer of Warranties',
-      body: `THE PLATFORM IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED.\n\nWe do not guarantee:\n• Accuracy, completeness, or timeliness of data\n• Uninterrupted or error-free operation\n• That results will meet your investment objectives\n\nMarket data may be delayed. All trading decisions are your sole responsibility.`
+      body: `THE PLATFORM IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED.\n\nMarket data and corporate filings may be delayed or contain source discrepancies. All financial decisions are your sole responsibility.`,
     },
     {
       title: '9. Limitation of Liability',
-      body: `TO THE MAXIMUM EXTENT PERMITTED BY LAW, MarketBeacon Technologies SHALL NOT BE LIABLE FOR:\n• Any investment losses or trading losses\n• Indirect, incidental, or consequential damages\n• Loss of profits, data, or business opportunity\n\nOur total liability shall not exceed the amount paid by you in the 12 months preceding the claim.`
+      body: `TO THE MAXIMUM EXTENT PERMITTED BY LAW, ${COMPANY_LEGAL_NAME} SHALL NOT BE LIABLE FOR ANY INVESTMENT LOSSES, TRADING LOSSES, OR INDIRECT DAMAGES. Our aggregate liability shall not exceed the amount paid by you in the 12 months preceding the claim.`,
     },
     {
       title: '10. Indemnification',
-      body: `You agree to indemnify and hold MarketBeacon Technologies harmless from any claims, damages, or expenses arising from:\n• Your use of the Platform\n• Your violation of these terms\n• Your violation of any law or third-party rights`
+      body: `You agree to indemnify and hold ${COMPANY_LEGAL_NAME} harmless from claims, damages, or expenses arising from your use of the Platform or violation of these terms.`,
     },
     {
       title: '11. Termination',
-      body: `We may terminate or suspend your access immediately, without prior notice, for any violation of these terms.\n\nUpon termination:\n• Your right to use the Platform ceases immediately\n• We may delete your data within 30 days\n• Sections 6, 8, 9, 10, and 13 survive termination`
+      body: `We may suspend or terminate access for material violations of these terms. Upon termination, your license to use paid features ends immediately, and Sections 6, 8, 9, 10, and 12 survive termination.`,
     },
     {
-      title: '12. Governing Law',
-      body: `These terms are governed by the laws of India. Any disputes shall be subject to the exclusive jurisdiction of the courts in Mumbai, Maharashtra.\n\nFor SEBI-related matters, we comply with all applicable SEBI regulations for research platforms and educational tools.`
+      title: '12. Governing Law & Jurisdiction',
+      body: `These terms are governed by the laws of India. Any disputes shall be subject to the exclusive jurisdiction of the competent courts in India.`,
     },
     {
       title: '13. Contact Information',
-      body: `For questions about these terms:\n\nEmail: support@marketbeacon.pro\nWhatsApp: +91-70566-33633\nAddress: MarketBeacon Technologies, India`
+      body: `For billing, refund, or legal inquiries:\n\nEmail: ${SUPPORT_EMAIL}\nWhatsApp: ${WHATSAPP_DISPLAY}\nAddress: ${GRIEVANCE_OFFICER.address}`,
     },
   ];
 
   return (
-    <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] font-sans">
-      <SEO title="Terms of Service" description="MarketBeacon Pro terms of service. Understand your rights and obligations when using our stock research platform." />
-      <nav className="border-b border-[var(--border-primary)]/60 px-6 md:px-10 py-5 flex items-center justify-between bg-[var(--bg-primary)]/80 sticky top-0 z-50 backdrop-blur-md">
-        <Link to="/" className="hover:opacity-80 transition-opacity">
-          <BrandLogo variant="dark" size={28} />
-        </Link>
-        <Link to="/" className="inline-flex items-center gap-2 text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] uppercase tracking-wider transition-colors">
-          <ArrowLeft className="w-3 h-3" /> Back to Home
-        </Link>
-      </nav>
+    <div className="bg-[var(--background)] text-[var(--foreground)] py-12 sm:py-16 px-4 sm:px-6">
+      <SEO
+        title="Terms of Service"
+        description="MarketBeacon Pro Terms of Service, Free/Pro/Alpha plans, Razorpay & UPI billing, and 48-hour refund policy."
+        url="/terms"
+      />
 
-      <header className="py-16 px-6 md:px-10 max-w-[800px] mx-auto">
-        <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-500/10 border border-blue-500/20 rounded-full mb-6">
-          <Scale className="h-3.5 w-3.5 text-blue-400" />
-          <span className="text-xs font-bold text-amber-400 uppercase tracking-[0.3em]">Legal Agreement</span>
-        </div>
-        <h1 className="text-4xl md:text-6xl font-bold tracking-tighter text-[var(--text-primary)] mb-4">Terms of Service</h1>
-        <p className="text-[var(--text-muted)] text-sm">Effective Date: June 06, 2026 · MarketBeacon Technologies</p>
-        <p className="text-[var(--text-muted)] text-sm mt-3 leading-relaxed max-w-xl">
-          By using MarketBeacon Pro, you agree to these terms. Please read them carefully — they affect your legal rights.
-        </p>
-      </header>
+      <div className="max-w-3xl mx-auto space-y-10">
+        <header className="space-y-4">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[var(--border)] bg-[var(--secondary)]">
+            <Scale className="h-4 w-4 text-[var(--primary)]" />
+            <span className="text-xs font-bold text-[var(--primary)] uppercase tracking-widest">
+              Legal Agreement
+            </span>
+          </div>
+          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-[var(--foreground)]">
+            Terms of Service
+          </h1>
+          <p className="text-sm text-[var(--muted-foreground)]">
+            Effective Date: 2026-06-06 · {COMPANY_LEGAL_NAME}
+          </p>
+          <p className="text-sm sm:text-base text-[var(--muted-foreground)] leading-relaxed max-w-2xl">
+            By using MarketBeacon Pro, you agree to these terms covering Free, Pro, and Alpha software plans, our 48-hour refund assurance, and educational-use boundaries.
+          </p>
+        </header>
 
-      <main className="px-6 md:px-10 max-w-[800px] mx-auto pb-20">
-        <div className="space-y-10">
-          {sections.map((s, i) => (
-            <div key={i} className="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-[1.5rem] p-8">
-              <h2 className="text-base font-bold text-[var(--text-primary)] mb-4 tracking-tight">{s.title}</h2>
+        <div className="space-y-6">
+          {sections.map((section, idx) => (
+            <section
+              key={idx}
+              className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 sm:p-8"
+            >
+              <h2 className="text-lg font-black text-[var(--foreground)] mb-4 tracking-tight">
+                {section.title}
+              </h2>
               <div className="space-y-2">
-                {s.body.split('\n').map((line, j) => (
-                  <p key={j} className={`text-sm leading-relaxed ${line.startsWith('•') ? 'text-[var(--text-secondary)] pl-4' : 'text-[var(--text-muted)]'}`}>
+                {section.body.split('\n').map((line, j) => (
+                  <p
+                    key={j}
+                    className={`text-sm leading-relaxed ${
+                      line.startsWith('•')
+                        ? 'text-[var(--foreground)] pl-4'
+                        : 'text-[var(--muted-foreground)]'
+                    }`}
+                  >
                     {line}
                   </p>
                 ))}
               </div>
-            </div>
+            </section>
           ))}
         </div>
-        <div className="mt-10 bg-blue-500/5 border border-blue-500/20 rounded-[1.5rem] p-8">
-          <h3 className="text-xs font-bold text-blue-400 uppercase tracking-[0.3em] mb-3">Questions?</h3>
-          <p className="text-[var(--text-secondary)] text-sm leading-relaxed">
-            Email: support@marketbeacon.pro · WhatsApp: +91-70566-33633
-          </p>
-        </div>
-      </main>
 
-      <div className="border-t border-[var(--border-primary)] py-8 text-center">
-<Link to="/" className="text-xs font-bold text-[var(--text-muted)] hover:text-blue-400 uppercase tracking-wider transition-colors">
-            ← Back to MarketBeacon Pro
-          </Link>
+        <aside className="rounded-2xl border border-[var(--border)] bg-[var(--secondary)] p-6 sm:p-8 space-y-2">
+          <h2 className="text-xs font-black text-[var(--primary)] uppercase tracking-widest">
+            Billing &amp; Support Questions
+          </h2>
+          <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
+            Email{' '}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="underline text-[var(--foreground)] font-semibold">
+              {SUPPORT_EMAIL}
+            </a>{' '}
+            · WhatsApp {WHATSAPP_DISPLAY} ·{' '}
+            <Link to="/license-desk" className="underline text-[var(--primary)] font-semibold">
+              Compare Plans
+            </Link>
+          </p>
+        </aside>
       </div>
     </div>
   );
