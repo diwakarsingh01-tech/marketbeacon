@@ -4620,6 +4620,18 @@ const startServer = async () => {
     });
     console.log('⏰ Subscription expiry cron scheduled (every 15 minutes)');
 
+    // ── /api/screener (restored 2026-12-26: was in src but missing from the built bundle) ──
+    app.get("/api/screener", async (req, res) => {
+      try {
+        const { symbol } = req.query;
+        if (!symbol) return res.status(400).json({ error: "Symbol required" });
+        const sym = String(symbol).trim().toUpperCase();
+        const data = await fetchScreenerData(sym);
+        if (!data) return res.status(404).json({ error: "Data unavailable" });
+        res.json(data);
+      } catch (e: any) { res.status(500).json({ error: e.message }); }
+    });
+
     // ── START LISTENING IMMEDIATELY ───────────────────────────────────────
     // Start accepting connections before loading the 364MB snapshot file,
     // so health checks and basic API requests don't block or timeout.
