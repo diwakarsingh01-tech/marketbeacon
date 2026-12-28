@@ -2,8 +2,13 @@
 
 The source changes are based on upstream commit 3394e8d4f75eee4b711e5c41b6cbee602cb8ce77.
 The repository manifests say 18.1.0-PRO and the existing runtime/footer strings say
-18.0.8-PRO. Compare the deployed source and commit before applying these changes to
-the requested 18.6.0-PRO server. Do not replace newer server code with this checkout.
+18.0.8-PRO. Applied to 18.6.0-PRO on 2026-12-28 (commit c9cffa2, rebased onto
+529660f). The nine new-file hunks apply cleanly to 18.6.0; the five original
+modification hunks do NOT (they were written for 18.1.0/18.0.8) and were re-authored
+against the real files: backend/src/index.ts mounts liveNewsRouter after compression(),
+backend/package.json adds the test:news script, src/pages/Home.tsx imports and mounts
+LiveMarketNews before <CourseFramework />. Do not paste the original modification hunks
+onto a newer tree.
 
 ## Behavior
 
@@ -55,17 +60,40 @@ review this keying logic rather than trusting arbitrary forwarded headers.
 8. Inspect application and nginx logs. If validation fails, restore the backed-up
    source/build and restart only the affected backend process.
 
-## Verification in the editing environment
+## Verification (performed 2026-12-28)
 
-Native Node cache tests can run without installed dependencies.
-Dependency installation was blocked by DNS access to registry.npmjs.org.
-VPS SSH access was blocked by the environment with Operation not permitted.
-A local full build and live HTTP/browser tests therefore remain unverified.
-Eight cache tests passed locally, and the backend TypeScript files passed native
-Node syntax checks. Parser and HTTP route tests are included but require a built
-backend and installed dependencies. The change set includes CI checks for both
-builds and all news tests.
+On the rebased 18.6.0-PRO tree (commit c9cffa2, parent 529660f):
 
-Publishing a GitHub review branch was rejected by the connector with HTTP 403
-Resource not accessible by integration. The local GitHub CLI has no authenticated
-account. No remote branch, PR or deployment has been created.
+- `npm ci` + `npm run build` at the repo root: PASS.
+- Backend: `npm ci`, `npm run build`, `npm run test:news`: PASS, 16/16 tests
+  (8 cache, 4 parser/feed, 4 route/rate-limit/503).
+- End-to-end: the built router served real Moneycontrol Hindi headlines over HTTP
+  (3 cards rendered on the landing page with source, IST timestamps and outbound
+  links to hindi.moneycontrol.com). No horizontal overflow at ~756px viewport.
+- Live baseline before deploy: `https://marketbeaconpro.com/api/public/live-news`
+  returned 404 (endpoint not yet deployed). The upstream feed itself returns a
+  valid 61KB RSS document.
+
+Deployed status: NOT YET. VPS SSH on 165.99.223.76:2222 rejects the available keys
+(root/ubuntu/admin/debian all Permission denied; ssh-agent has no identities) and
+the repository has no deploy workflow, so nothing has been shipped to production.
+The live site is unchanged and the endpoint still 404s until the steps below run.
+
+## Deploy steps (still to run)
+
+1. Back up /var/www/marketbeacon (source + frontend/dist archive outside the served
+   directory) and note the current release commit.
+2. Copy the built backend `dist/` and frontend `dist/` to the server, or rebuild on
+   the server with the existing process manager. Do not touch auth, DB, strategies
+   or nginx routing.
+3. Restart only the backend process, then verify with real requests:
+   `curl -i https://marketbeaconpro.com/api/public/live-news` and the
+   `/api/live-news` alias must both return JSON with non-empty items, fetchedAt and
+   the disclaimer. A 503 is an upstream failure, not success.
+4. Reload the landing page and confirm the three cards, the disclaimer and that the
+   stock search still works; then check app/nginx logs.
+5. Rollback: restore the backup and restart the backend process only.
+
+Known bug fixed in this commit: a component that skips its fetch when
+`document.hidden` is true leaves the skeleton on screen forever in a background tab.
+The shipped component always loads on mount and skips only the interval refresh.
