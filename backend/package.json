@@ -11,7 +11,9 @@
     "dev": "tsx src/index.ts",
     "build": "tsc",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:news-cache": "node --test src/tests/newsCache.test.mjs",
+    "test:news": "node --test src/tests/newsCache.test.mjs src/tests/newsFeed.test.mjs src/tests/newsRoute.test.mjs"
   },
   "keywords": [],
   "author": "",

@@ -14,6 +14,7 @@ import { Confetti } from '../components/ui/Confetti';
 import SEO from '../components/SEO';
 import { OrganizationSchema, WebApplicationSchema, FAQPageSchema } from '../components/StructuredData';
 import HeroSection from '../components/landing/HeroSection';
+import LiveMarketNews from '../components/landing/LiveMarketNews';
 import StrategyMatrix from '../components/landing/StrategyMatrix';
 import ICPCards from '../components/landing/ICPCards';
 import TestimonialsSection from '../components/landing/TestimonialsSection';
@@ -417,6 +418,7 @@ const HomePage: React.FC = () => {
         setShowUpgrade={setShowUpgrade}
       />
 
+      <LiveMarketNews />
       <CourseFramework />
 
       {/* ── Live Charts Terminal ── */}

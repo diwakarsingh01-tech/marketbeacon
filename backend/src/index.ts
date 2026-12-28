@@ -89,6 +89,7 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 app.use(compression());
+app.use(liveNewsRouter);
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -2987,6 +2988,7 @@ const precalculateGrowth = async () => {
 import { runAuditEngine } from './services/audit/engine.js';
 import fs from 'fs';
 import path from 'path';
+import liveNewsRouter from './routes/liveNews.js';
 
 app.get('/api/admin/audit/latest', authenticateToken, requireAdmin, async (req: any, res: any) => {
   try {
